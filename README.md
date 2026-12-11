@@ -19,10 +19,23 @@ behind Google sign-in.
 
 On Android: open the site in Chrome → menu → **Add to Home screen** to use it like an app.
 
+## Push notifications (optional)
+
+1. In **Firebase Console → Project settings → Cloud Messaging → Web Push certificates**, generate a key pair and paste the key into `vapidKey` in [`firebase-config.js`](firebase-config.js).
+2. Update your Firestore **Rules** in the Firebase Console from [`firestore.rules`](firestore.rules) (adds `devices/{id}` for push tokens).
+3. To send background notifications (morning digest + new-assignment alerts), install Firebase CLI, upgrade the project to Blaze if needed, and deploy [`functions/`](functions/index.js):
+   ```sh
+   cd functions && npm install && cd ..
+   firebase deploy --only functions
+   ```
+4. In the app (installed on your Home Screen on iOS, or on desktop/Android), open **Settings → Notifications → Enable**.
+
 ## Files
 
 - `index.html` — the whole app (HTML, CSS, JS).
-- `fb.js` — Firebase sign-in and the small database layer the app uses.
-- `firebase-config.js` — your Firebase web config.
+- `fb.js` — Firebase sign-in, Firestore layer, and push notification registration.
+- `sw.js` — Service Worker for offline app-shell caching and Web Push notifications.
+- `functions/` — optional Firebase Cloud Functions for assignment alerts and daily morning digests.
+- `firebase-config.js` — your Firebase web config and optional `vapidKey`.
 - `firestore.rules` — access rules to paste into the Firebase console.
 - `manifest.webmanifest`, `icon*.png`, `icon.svg` — home-screen install.

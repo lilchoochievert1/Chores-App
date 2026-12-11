@@ -1,6 +1,6 @@
 // Storage + sign-in for the GitHub Pages build. Gives the app the same small db API
 // it used inside Claude: collection(name).onSnapshot, doc(path).set/update/delete.
-import { firebaseConfig, allowedEmails } from './firebase-config.js';
+import { firebaseConfig, allowedEmails, vapidKey } from './firebase-config.js';
 
 const V = '10.12.2';
 const gate = document.getElementById('gate');
@@ -62,6 +62,29 @@ async function start() {
 
   const clean = (v) => Array.isArray(v) ? v.filter(x => x !== null && x !== undefined).map(clean)
     : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)])) : v;
+
+  const swReg = ('serviceWorker' in navigator) ? navigator.serviceWorker.register('./sw.js').catch(() => null) : Promise.resolve(null);
+  const hashId = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return 'd_' + (h >>> 0).toString(36) + '_' + s.slice(-8).replace(/[^a-zA-Z0-9_-]/g, ''); };
+  let msgApi = null, msgMod = null, curToken = localStorage.getItem('chores_fcm') || '';
+  async function getMsg() {
+    if (!msgMod) msgMod = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-messaging.js`);
+    if (!msgApi) {
+      msgApi = msgMod.getMessaging(app);
+      msgMod.onMessage(msgApi, (p) => window.dispatchEvent(new CustomEvent('chores:push', { detail: p })));
+    }
+    return { M: msgMod, m: msgApi };
+  }
+  async function saveToken(token, personId) {
+    curToken = token;
+    localStorage.setItem('chores_fcm', token);
+    await F.setDoc(F.doc(fs, 'devices/' + hashId(token)), {
+      token,
+      personId: personId || '',
+      email: auth.currentUser?.email || '',
+      updatedAt: Date.now()
+    });
+  }
+
   window.__fb = {
     email: () => auth.currentUser && auth.currentUser.email,
     signOut: () => A.signOut(auth).then(() => location.reload()),
@@ -75,8 +98,47 @@ async function start() {
         await b.commit();
       }
       return ops.length;
+    },
+    pushState() {
+      const supported = ('Notification' in window) && ('serviceWorker' in navigator);
+      const perm = supported ? Notification.permission : 'unsupported';
+      return { supported, perm, hasVapid: !!vapidKey, enabled: perm === 'granted' && !!curToken };
+    },
+    async enablePush(personId) {
+      if (!('Notification' in window) || !('serviceWorker' in navigator)) throw new Error('Notifications are not supported in this browser.');
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error('Notification permission was denied.');
+      const reg = await swReg;
+      if (!reg) throw new Error('Service Worker failed to register.');
+      if (!vapidKey) return { perm, hasVapid: false };
+      const { M, m } = await getMsg();
+      const token = await M.getToken(m, { vapidKey, serviceWorkerRegistration: reg });
+      if (!token) throw new Error('Could not get push token.');
+      await saveToken(token, personId);
+      return { perm, hasVapid: true, token };
+    },
+    async syncPushPerson(personId) {
+      if (!curToken || !vapidKey || Notification.permission !== 'granted') return;
+      await saveToken(curToken, personId).catch(() => {});
+    },
+    async disablePush() {
+      if (curToken) {
+        await F.deleteDoc(F.doc(fs, 'devices/' + hashId(curToken))).catch(() => {});
+        if (msgApi && msgMod) await msgMod.deleteToken(msgApi).catch(() => {});
+        curToken = '';
+        localStorage.removeItem('chores_fcm');
+      }
+    },
+    async testPush() {
+      const reg = await swReg;
+      if (reg && Notification.permission === 'granted') {
+        await reg.showNotification('Home chores', { body: 'Notifications are working!', icon: './icon-192.png', badge: './icon-192.png' });
+      }
     }
   };
+  if (vapidKey && ('Notification' in window) && Notification.permission === 'granted' && curToken) {
+    swReg.then(reg => reg && getMsg().then(({ M, m }) => M.getToken(m, { vapidKey, serviceWorkerRegistration: reg })).then(t => t && saveToken(t, localStorage.getItem('chores.me') ? JSON.parse(localStorage.getItem('chores.me')) : '')).catch(() => {}));
+  }
 
   A.onAuthStateChanged(auth, (u) => {
     if (!u) { show(card('Sign in', 'Sign in with the Google account you use for the household.', '<button id="gIn" class="gbtn">Sign in with Google</button>')); return; }

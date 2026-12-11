@@ -13,3 +13,6 @@ export const firebaseConfig = {
 // Optional extra check in the app. Leave empty to keep your email addresses out of this
 // public repo: the real access list lives only in the Firestore rules in the Firebase console.
 export const allowedEmails = [];
+
+// Optional Web Push certificate key from Firebase Console → Project settings → Cloud Messaging → Web Push certificates.
+export const vapidKey = '';

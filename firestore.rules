@@ -16,5 +16,6 @@ service cloud.firestore {
     match /people/{id}   { allow read, write: if household(); }
     match /projects/{id} { allow read, write: if household(); }
     match /tasks/{id}    { allow read, write: if household(); }
+    match /devices/{id}  { allow read, write: if household(); }
   }
 }

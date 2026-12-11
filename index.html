@@ -476,6 +476,7 @@ function renderTop(){{const me=person(S.me),b=$('#meBtn2');b.textContent=me?(me.
   const mine=[...S.tasks.values()].filter(t=>t.stage!=='done'&&(!S.me||whoL(t).includes(S.me)));
   const td=mine.filter(t=>t.due===today()).length,od=mine.filter(overdue).length;
   $('#stat').innerHTML=`${me?'You have':'Household has'} <b>${td}</b> due today`+(od?` · <b class="o">${od} overdue</b>`:'')+` · ${mine.length} open`;
+  if('setAppBadge'in navigator){const n=td+od;(n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{})}
 }
 function renderFilters(){
   const short=a=>a.length>2?a.slice(0,2).join(', ')+' +'+(a.length-2):a.join(', ');
@@ -586,7 +587,7 @@ function openTask(id){const t=S.tasks.get(id);if(!t)return;sheetId=id;
   <div class="f"><span>Priority votes</span>${ppl.map(p=>`<div class="vote"><b>${esc(p.name)}</b><div class="seg">${[1,2,3,4].map(n=>`<button type="button" data-vote="${esc(p.id)}:${n}" style="--c:${PRC[n]}" class="${(t.votes||{})[p.id]===n?'on':''}">${PR[n]}</button>`).join('')}</div></div>`).join('')}</div>
   <div class="avg" id="fAvg"></div>
   <label class="f"><span>Notes</span><textarea id="fNotes" placeholder="Optional details">${esc(t.notes||'')}</textarea></label>
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="meta">Added by ${esc(person(t.createdBy)?.name||'someone')}</span><button class="del" id="fDel">Delete</button></div>`;
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="meta">Added by ${esc(person(t.createdBy)?.name||'someone')}</span><div style="display:flex;gap:8px">${t.due?`<button type="button" class="pill" id="fCal">Add to calendar</button>`:''}<button class="del" id="fDel">Delete</button></div></div>`;
   avgLine(t);ov.hidden=false;
   const bind=(sel,ev,fn)=>sh.querySelector(sel).addEventListener(ev,fn);
   const onPick=(sel,fn)=>bind(sel,'click',e=>{const b=e.target.closest('button');if(!b)return;b.parentElement.querySelectorAll('button').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)});fn(b)});
@@ -615,9 +616,16 @@ function openTask(id){const t=S.tasks.get(id);if(!t)return;sheetId=id;
   bind('#fStage','click',e=>{const b=e.target.closest('[data-st]');if(!b)return;sh.querySelector('#fWaitF').hidden=b.dataset.st!=='blocked';const cur=S.tasks.get(id);if(b.dataset.st==='done'&&cur.stage!=='done')complete(cur);else setStage(cur,b.dataset.st);sh.querySelectorAll('#fStage button').forEach(x=>x.classList.toggle('on',x===b))});
   sh.querySelectorAll('[data-vote]').forEach(b=>b.addEventListener('click',()=>{const [pid,n]=b.dataset.vote.split(':');const cur=S.tasks.get(id);const votes={...(cur.votes||{}),[pid]:+n};save(id,{votes});
     b.parentElement.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));avgLine(S.tasks.get(id))}));
+  const fCal=sh.querySelector('#fCal');if(fCal)fCal.addEventListener('click',()=>exportICS(S.tasks.get(id)));
   bind('#fDel','click',e=>{const b=e.target;if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Tap again to delete';setTimeout(()=>{b.classList.remove('arm');b.textContent='Delete'},3000);return}
     S.tasks.delete(id);closeSheet();render();chain(id,()=>S.db.doc('tasks/'+id).delete());toast('Chore deleted')});
 }
+function exportICS(t){if(!t||!t.due)return;const d=t.due.replace(/-/g,'');const exact=/^\d\d?:\d\d$/.test(t.time||'');
+  const [hh,mm]=exact?t.time.split(':').map(n=>n.padStart(2,'0')):['09','00'];
+  const dt=exact?`DTSTART:${d}T${hh}${mm}00\nDURATION:PT30M`:`DTSTART;VALUE=DATE:${d}`;
+  const escI=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/[,;]/g,m=>'\\'+m);
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Home Chores//EN','BEGIN:VEVENT',`UID:${t.id}@home-chores`,dt,`SUMMARY:${escI(t.title)}`,t.notes?`DESCRIPTION:${escI(t.notes)}`:'','BEGIN:VALARM','TRIGGER:-PT30M','ACTION:DISPLAY',`DESCRIPTION:${escI(t.title)}`,'END:VALARM','END:VEVENT','END:VCALENDAR'].filter(Boolean).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.download=(slug(t.title)||'chore')+'.ics';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function avgLine(t){const v=Object.values(t.votes||{});const a=avg(t);$('#fAvg').textContent=v.length?`Average ${Math.round(a*10)/10} of ${v.length} vote${v.length>1?'s':''} → shows as ${PR[lvl(t)]}`:'No votes yet → Normal'}
 function openMe(){sheetId=null;sh.innerHTML=`<h2><span>Who’s using this device?</span><button class="x" data-close aria-label="Close">×</button></h2><p class="meta" style="font-size:15px">This decides what “Mine” shows and whose vote a new chore gets. It’s remembered on this device only.</p><div class="seg">${peopleL().map(p=>`<button data-me="${esc(p.id)}" class="${S.me===p.id?'on':''}">${esc(p.name)}</button>`).join('')||'<span class="meta">Add people in Settings first.</span>'}</div>`;ov.hidden=false}
 const swBank=(k,id,cur)=>`<div class="swb" data-swb="${k}:${esc(id)}" hidden>${PAL.map(c=>`<button type="button" data-swp="${k}:${esc(id)}:${c}" style="--c:${c}" class="${c.toLowerCase()===String(cur||'').toLowerCase()?'on':''}" aria-label="Color ${c}"></button>`).join('')}<label class="swc" title="Custom color">+<input type="color" value="${esc(cur)}" data-${k}="${esc(id)}" aria-label="Custom color"></label></div>`;
@@ -629,10 +637,19 @@ function openSettings(){sheetId=null;
   <div class="f"><span>Categories</span>${projL(true).map(p=>`<div class="srow"><button type="button" class="sw" style="--c:${esc(p.color)}" data-swo="jc:${esc(p.id)}" aria-label="Color"></button><input type="text" value="${esc(p.name)}" data-jn="${esc(p.id)}" aria-label="Name"><button type="button" data-editcat="${esc(p.id)}" aria-label="Edit icon and color">${esc(emo(p)||'Icon')}</button><button type="button" data-arch="projects:${esc(p.id)}">${p.archived?'Restore':'Archive'}</button><button type="button" class="del" data-del="projects:${esc(p.id)}">Delete</button></div>${swBank('jc',p.id,p.color)}`).join('')}
   <div class="srow"><input type="text" id="newJ" placeholder="Add a category, e.g. Joni meds"><button id="addJ">Add</button></div></div>
   <p class="meta">Archived people and categories are hidden from filters and new chores but keep their history. Delete removes an item permanently.</p>
-  ${window.__fb?`<div class="f"><span>Account</span><div class="srow"><span class="meta" style="flex:1;font-size:15px">Signed in as ${esc(window.__fb.email()||'')}</span><button type="button" id="fbOut">Sign out</button></div>
-  <label class="srow" style="cursor:pointer"><span class="meta" style="flex:1;font-size:15px">Import a Home chores export (.json)</span><span class="pill" style="min-height:44px;display:inline-flex;align-items:center">Choose file<input type="file" id="fbImp" accept=".json,application/json" hidden></span></label></div>`:''}`;ov.hidden=false;
+  ${window.__fb?(()=>{const ps=window.__fb.pushState();const pTxt=!ps.supported?'Not supported in this browser':ps.perm==='denied'?'Blocked in browser settings':ps.enabled?'Enabled on this device':ps.perm==='granted'&&!ps.hasVapid?'Allowed locally (add vapidKey for background push)':'Off';
+    return `<div class="f"><span>Notifications (this device)</span><div class="srow"><span class="meta" style="flex:1;font-size:15px">${pTxt}</span>${ps.supported&&ps.perm==='granted'?`<button type="button" id="fbTest">Test</button>`:''}${ps.supported&&ps.perm!=='denied'?`<button type="button" id="fbPush">${ps.enabled?'Disable':'Enable'}</button>`:''}</div></div>
+  <div class="f"><span>Account & Backup</span><div class="srow"><span class="meta" style="flex:1;font-size:15px">Signed in as ${esc(window.__fb.email()||'')}</span><button type="button" id="fbOut">Sign out</button></div>
+  <div class="srow"><span class="meta" style="flex:1;font-size:15px">Export a backup (.json)</span><button type="button" id="fbExp">Export</button></div>
+  <label class="srow" style="cursor:pointer"><span class="meta" style="flex:1;font-size:15px">Import a Home chores export (.json)</span><span class="pill" style="min-height:44px;display:inline-flex;align-items:center">Choose file<input type="file" id="fbImp" accept=".json,application/json" hidden></span></label></div>`})():''}`;ov.hidden=false;
   const fo=sh.querySelector('#fbOut');if(fo)fo.addEventListener('click',()=>window.__fb.signOut());
+  const fe=sh.querySelector('#fbExp');if(fe)fe.addEventListener('click',exportJSON);
+  const fp=sh.querySelector('#fbPush');if(fp)fp.addEventListener('click',async()=>{try{if(window.__fb.pushState().enabled){await window.__fb.disablePush();toast('Notifications disabled')}else{const r=await window.__fb.enablePush(S.me);toast(r.hasVapid?'Notifications enabled':'Allowed! Add vapidKey in firebase-config.js for background push')}openSettings()}catch(e){toast(e&&e.message||e)}});
+  const ft=sh.querySelector('#fbTest');if(ft)ft.addEventListener('click',()=>window.__fb.testPush().catch(e=>toast(e&&e.message||e)));
   const fi=sh.querySelector('#fbImp');if(fi)fi.addEventListener('change',async()=>{const f=fi.files&&fi.files[0];if(!f)return;try{const n=await window.__fb.importData(JSON.parse(await f.text()));toast('Imported '+n+' items');closeSheet()}catch(e){toast('Import failed: '+(e&&e.message||e))}})}
+function exportJSON(){const pack=m=>Object.fromEntries([...m.entries()].map(([id,v])=>{const d={...v};delete d.id;return[id,d]}));
+  const data={app:'home-chores',exportedAt:new Date().toISOString(),people:pack(S.people),projects:pack(S.projects),tasks:pack(S.tasks)};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download=`chores-backup-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('Backup exported')}
 function openNewCat(from,editId){if(!S.db)return;const ed=editId&&S.projects.get(editId);let col=ed?ed.color:PAL[S.projects.size%PAL.length],em=ed?emo(ed):'';
   sheetId=null;sh.innerHTML=`<h2><span>${ed?'Edit category':'New category'}</span><button class="x" data-close aria-label="Close">×</button></h2>
   <label class="f"><span>Name</span><input id="ncName" placeholder="e.g. Joni meds, Bills, Car" value="${ed?esc(ed.name):''}"></label>
@@ -687,7 +704,7 @@ document.addEventListener('click',e=>{
     else if(pp.length>1&&S.me&&pp.includes(S.me)&&!(t.doneBy||[]).includes(S.me)){const s=t.doneBy||[],arr=[...s,S.me];
       if(allDone(t,t.slotsDone||[],arr))complete(t,{doneBy:arr});else{save(t.id,{doneBy:arr});toast('Done for you · waiting on the rest',()=>save(t.id,{doneBy:s}))}}
     else complete(t)}return}
-  if((el=g('[data-me]'))){S.me=el.dataset.me;LS.set('me',S.me);closeSheet();render();return}
+  if((el=g('[data-me]'))){S.me=el.dataset.me;LS.set('me',S.me);window.__fb?.syncPushPerson?.(S.me);closeSheet();render();return}
   if((el=g('[data-who]'))){const k=el.dataset.who;if(!k)S.who.clear();else if(S.who.has(k))S.who.delete(k);else{S.who.add(k);if(k==='me'&&!S.me)openMe()}LS.set('who2',[...S.who]);render();return}
   if((el=g('[data-proj]'))){const k=el.dataset.proj;if(!k)S.proj.clear();else S.proj.has(k)?S.proj.delete(k):S.proj.add(k);LS.set('proj',[...S.proj]);render();return}
   if((el=g('[data-tog]'))){S[el.dataset.tog]=!S[el.dataset.tog];render();return}
@@ -752,6 +769,7 @@ document.addEventListener('pointerup',e=>endDrag(e,true));
 document.addEventListener('pointercancel',e=>endDrag(e,false));
 
 /* ---------- data ---------- */
+window.addEventListener('chores:push',e=>{const d=e.detail||{};const t=d.notification?.title||d.data?.title||'Home chores';const b=d.notification?.body||d.data?.body||'';if(b)toast(t+': '+b)});
 render();
 let timer;
 (async()=>{let db=null;try{db=await window.__dbP}catch(e){}

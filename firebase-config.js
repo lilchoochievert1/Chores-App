@@ -15,4 +15,4 @@ export const firebaseConfig = {
 export const allowedEmails = [];
 
 // Optional Web Push certificate key from Firebase Console → Project settings → Cloud Messaging → Web Push certificates.
-export const vapidKey = '';
+export const vapidKey = 'BENar36rLbifiiOefXkjsTV1IuD8q8Cf8CK5KD3yA_Rnh1Tx0OF59mbaHfF__uNiRuwTRhUr53W4xSU7PjdT_kc';

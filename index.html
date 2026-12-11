@@ -57,12 +57,15 @@ button{cursor:pointer}
 .hint code{font-family:inherit;font-weight:800}
 </style>
 <nav class="tabbar" aria-label="Views"><div class="tabs" id="tabs"><a href="#today" data-v="today">Today</a><a href="#list" data-v="list">List</a><a href="#calendar" data-v="calendar">Calendar</a><a href="#board" data-v="board">Board</a></div></nav>
+<div class="add-scrim" id="addScrim"></div>
 <header class="top">
+  <div class="addh"><b>New chore</b><button type="button" class="x" id="addClose" aria-label="Close">×</button></div>
   <div class="th"><h1>Home chores</h1><button class="pill" id="meBtn">Who are you?</button><button class="pill" id="setBtn" aria-label="People and projects">Settings</button></div>
   <div class="stat" id="stat">Connecting…</div>
   <form class="add" id="addForm" autocomplete="off"><div class="addw"><input id="addIn" placeholder="Add a chore… e.g. Take out recycling @name #house !3 tue" aria-label="New chore" role="combobox" aria-controls="sug" aria-expanded="false"><ul class="sug" id="sug" role="listbox" hidden></ul></div><button>Add</button></form>
   <div class="qk" id="qk"></div>
   <div class="hint" id="hint">Tip: you can also type <code>@name</code> · <code>#category</code> · <code>!1–4</code> · a day like <code>tue</code></div>
+  <button type="submit" form="addForm" class="add-save">Save</button>
 </header>
 <style>
 .bar{border-bottom:1px solid var(--line);padding:10px max(4vw,16px);background:var(--bg)}
@@ -248,7 +251,7 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
 .fline{display:flex;gap:8px;align-items:center}.fline .fpills{flex:1}
 .micons{display:none;gap:6px;flex:none}.mbtn{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;font-weight:800;font-size:15px;color:var(--ink);padding:0}
 .mbtn.me{background:var(--c);border-color:var(--c);color:#fff}
-.fab{display:none}
+.fab,.add-scrim,.addh,.add-save{display:none}
 @media(max-width:600px){
   .th h1{display:none}.th{margin-bottom:8px}
   .hero{flex-wrap:nowrap;gap:6px;margin-bottom:12px}.hero button{flex:1 1 0;display:flex;align-items:baseline;justify-content:center;gap:4px;padding:6px 4px!important;border-radius:12px}.hero .o b,.hero b{display:inline;font-size:18px}.hero span{font-size:12.5px!important}
@@ -258,12 +261,22 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
   body.lay-bottom .tabbar,body.lay-fab .tabbar{position:fixed;top:auto;bottom:0;left:0;right:0;border-top:1px solid var(--line);border-bottom:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:30}
   body.lay-bottom .tabbar .tabs,body.lay-fab .tabbar .tabs{background:transparent;padding:0}
   body.lay-bottom .tabbar .tabs a.on,body.lay-fab .tabbar .tabs a.on{box-shadow:none;background:var(--soft)}
-  body.lay-bottom .top,body.lay-fab.add-open .top{position:fixed;left:0;right:0;bottom:57px;z-index:29;display:flex;flex-direction:column;padding:8px 12px;border-bottom:0;border-top:1px solid color-mix(in srgb,var(--bink) 14%,transparent);box-shadow:0 -6px 20px #0000001a}
-  body.lay-bottom .top .add,body.lay-fab .top .add{order:3}body.lay-bottom .top .qk,body.lay-fab .top .qk{order:1;margin:0 0 8px}body.lay-bottom .top .hint,body.lay-fab .top .hint{order:2;margin:0 0 8px}
-  body.lay-bottom .add input,body.lay-fab .add input{height:46px}body.lay-bottom .add button,body.lay-fab .add button{height:46px}
-  body.lay-bottom .sug,body.lay-fab .sug{top:auto;bottom:52px}
+  body.lay-bottom .top{position:fixed;left:0;right:0;bottom:57px;z-index:29;display:flex;flex-direction:column;padding:8px 12px;border-bottom:0;border-top:1px solid color-mix(in srgb,var(--bink) 14%,transparent);box-shadow:0 -6px 20px #0000001a}
+  body.lay-bottom .top .add{order:3}body.lay-bottom .top .qk{order:1;margin:0 0 8px}body.lay-bottom .top .hint{order:2;margin:0 0 8px}
+  body.lay-bottom .add input,body.lay-fab .add input{height:46px}body.lay-bottom .add button{height:46px}
+  body.lay-bottom .sug{top:auto;bottom:52px}
   body.lay-bottom main{padding-bottom:150px}body.lay-fab main{padding-bottom:140px}
   body.lay-fab .top{display:none}
+  body.lay-fab.add-open .add-scrim{display:block;position:fixed;inset:0;background:#0007;z-index:35}
+  body.lay-fab.add-open .top{position:fixed;left:10px;right:10px;bottom:max(12px,env(safe-area-inset-bottom));max-height:calc(100dvh - 24px);overflow-y:auto;z-index:36;display:flex;flex-direction:column;gap:8px;padding:14px 16px 16px;border:1px solid var(--line);border-radius:20px;box-shadow:0 12px 36px #0005}
+  body.lay-fab.add-open .addh{display:flex;justify-content:space-between;align-items:center;order:0}
+  body.lay-fab.add-open .addh b{font-size:20px;font-weight:800}
+  body.lay-fab.add-open .add{order:1}
+  body.lay-fab.add-open .add>button{display:none}
+  body.lay-fab.add-open .hint{order:2;margin:0}
+  body.lay-fab.add-open .qk{order:3;margin:0}
+  body.lay-fab.add-open .add-save{display:block;order:4;width:100%;min-height:46px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:700;font-size:16px;margin-top:4px;flex:none}
+  body.lay-fab.add-open .sug{top:calc(100% + 4px);bottom:auto}
   body.lay-fab .fab{display:grid;place-items:center;position:fixed;right:16px;bottom:72px;width:58px;height:58px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font-size:32px;line-height:1;font-weight:400;box-shadow:0 6px 18px #0004;z-index:28}
   body.lay-fab.add-open .fab{display:none}
   body.lay-bottom .toast{bottom:150px}body.lay-fab .toast{bottom:140px}
@@ -416,8 +429,11 @@ function renderQuick(){const d=S.draft,td=today(),on=b=>b?'on':'';
   const chip=(k,v,label,c,isOn,cat)=>`<button type="button" class="cq ${on(isOn)}${cat?' cat':''}"${cat?` style="--c:${esc(c)}"`:''} data-qa="${k}" data-qv="${esc(v)}" aria-pressed="${isOn}">${c&&!cat?`<i style="--c:${esc(c)}"></i>`:''}${esc(label)}</button>`;
   let h=`<div class="qr"><b>Who</b>${peopleL().map(p=>chip('assignee',p.id,p.name,p.color,who.includes(p.id))).join('')}${chip('assignee','','Anyone','',!who.length)}${who.length>1?'<span style="font-size:13px;font-weight:600">each checks off separately</span>':''}</div>`;
   h+=`<div class="qr"><b>When</b>${pre.map(([v,n])=>chip('due',v,n,'',d.due===v)).join('')}<label class="cq ${on(custom)}">${custom?esc(dueLabel({due:d.due})):'Pick date…'}<input type="date" id="qDate" value="${custom?esc(d.due):''}" aria-label="Pick a due date"></label></div>`;
-  if(S.drawer){const pj=d.projectId||defaultProj();
-    h+=`<div class="drawer"><div class="qr"><b>Category</b>${projL().map(p=>chip('projectId',p.id,catName(p),p.color,pj===p.id,1)).join('')}<button type="button" class="cq more" data-newcat="draft">+ New</button></div>
+  const isFab=S.layout==='fab';const pj=d.projectId||defaultProj();
+  const catRow=`<div class="qr"><b>Category</b>${projL().map(p=>chip('projectId',p.id,catName(p),p.color,pj===p.id,1)).join('')}<button type="button" class="cq more" data-newcat="draft">+ New</button></div>`;
+  if(isFab)h+=catRow;
+  if(S.drawer){
+    h+=`<div class="drawer">${isFab?'':catRow}
     <div class="qr"><b>Priority</b>${[1,2,3,4].map(n=>chip('pr',n,PR[n],PRC[n],(d.pr||2)===n)).join('')}</div>
     <div class="qr"><b>Time</b>${[['','Any time'],['morning','Morning'],['afternoon','Afternoon'],['evening','Evening'],['night','Night']].map(([v,n])=>chip('time',v,n,'',v?d.time.split(',').includes(v):!d.time)).join('')}</div>
     <div class="qr"><b>Repeat</b>${[['','No'],['daily','Daily'],['weekdays','Weekdays'],['weekly','Weekly'],['biweekly','Every 2 wks'],['monthly','Monthly']].map(([v,n])=>chip('repeat',v,n,'',d.repeat===v)).join('')}</div></div>`}
@@ -701,8 +717,11 @@ document.addEventListener('click',e=>{
 $('#meBtn').addEventListener('click',openMe);
 document.addEventListener('toggle',e=>{if(e.target.matches&&e.target.matches('[data-donebox]'))S.doneOpen=e.target.open},true);
 $('#addIn').addEventListener('focus',()=>{if(!S.qOpen){S.qOpen=true;renderQuick()}});
-document.addEventListener('pointerdown',e=>{if(e.target.closest('.top')||e.target.closest('#ov')||e.target.closest('#fab')||$('#addIn').value)return;
-  if(S.qOpen){S.qOpen=false;renderQuick()}if(document.body.classList.contains('add-open')){document.body.classList.remove('add-open');$('#addIn').blur()}});
+function closeAdd(){if(S.qOpen){S.qOpen=false;renderQuick()}if(document.body.classList.contains('add-open')){document.body.classList.remove('add-open');$('#addIn').blur()}}
+$('#addClose').addEventListener('click',closeAdd);
+$('#addScrim').addEventListener('click',closeAdd);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ov.hidden&&document.body.classList.contains('add-open'))closeAdd()});
+document.addEventListener('pointerdown',e=>{if(e.target.closest('.top')||e.target.closest('#ov')||e.target.closest('#fab')||$('#addIn').value)return;closeAdd()});
 $('#fab').addEventListener('click',()=>{document.body.classList.add('add-open');S.qOpen=true;renderQuick();setTimeout(()=>$('#addIn').focus(),30)});
 $('#meBtn2').addEventListener('click',()=>openMe());$('#setBtn2').addEventListener('click',()=>{if(S.db)openSettings()});
 $('#q').addEventListener('input',e=>{S.q=e.target.value.trim().toLowerCase();render()});

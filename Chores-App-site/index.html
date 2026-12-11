@@ -240,9 +240,11 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
 .del{border:1.5px solid var(--red);color:var(--red);background:transparent;border-radius:10px;min-height:44px;padding:0 16px;font-weight:600}
 .del.arm{background:var(--red);color:#fff}
 .srow{display:flex;gap:8px;margin-bottom:8px;align-items:center}
-.srow input[type=text]{flex:1;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card)}
+.srow input[type=text]{flex:1;min-width:0;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card)}
 .srow input[type=color]{width:44px;height:44px;border:0;background:none;padding:0}
-.srow button{min-height:44px;border:1.5px solid var(--line);background:var(--card);border-radius:10px;padding:0 12px;font-weight:600}
+.srow button{min-height:44px;border:1.5px solid var(--line);background:var(--card);border-radius:10px;padding:0 10px;font-weight:600;flex:none}
+.srow button.del{border-color:var(--red);color:var(--red);background:transparent}
+.srow button.del.arm{background:var(--red);color:#fff}
 .fline{display:flex;gap:8px;align-items:center}.fline .fpills{flex:1}
 .micons{display:none;gap:6px;flex:none}.mbtn{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;font-weight:800;font-size:15px;color:var(--ink);padding:0}
 .mbtn.me{background:var(--c);border-color:var(--c);color:#fff}
@@ -323,7 +325,7 @@ const EMOJIS=['🏠','🧹','🧺','🍳','🍽️','🛒','🧼','🛁','🗑�
 const pcol=t=>person(whoL(t)[0])?.color||'#9a958a';
 const overdue=t=>t.stage!=='done'&&t.due&&t.due<today();
 const byName=(a,b)=>(a.name||'').localeCompare(b.name||'');
-const peopleL=()=>[...S.people.values()].sort((a,b)=>(a.order||0)-(b.order||0)||byName(a,b));
+const peopleL=(all)=>[...S.people.values()].filter(p=>all||!p.archived).sort((a,b)=>(a.order||0)-(b.order||0)||byName(a,b));
 const projL=(all)=>[...S.projects.values()].filter(p=>all||!p.archived).sort(byName);
 function dueLabel(t){if(!t.due)return'';const td=today();let s=t.due===td?'Today':t.due===addDays(td,1)?'Tomorrow':t.due===addDays(td,-1)?'Yesterday':pd(t.due).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});if(t.time)s+=' '+fmtTime(t.time);return s}
 function fmtTime(h){const ws=(h||'').split(',').filter(w=>TW[w]);if(ws.length)return ws.map(w=>TW[w].toLowerCase()).join(' & ');if(!/^\d\d?:\d\d$/.test(h))return'';const [a,b]=h.split(':').map(Number);return `${(a%12)||12}:${String(b).padStart(2,'0')}${a<12?'am':'pm'}`}
@@ -547,7 +549,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!ov.hidden)closeShe
 function opts(list,sel,blank){return (blank?`<option value="">${blank}</option>`:'')+list.map(([v,n])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(n)}</option>`).join('')}
 function pickHTML(pid,items,sel){return `<div class="seg pk" id="${pid}">${items.map(([v,n,c])=>`<button type="button" data-pv="${esc(v)}" style="--c:${esc(c)}" class="${v===sel?'on':''}" aria-pressed="${v===sel}"><i></i>${esc(n)}</button>`).join('')}</div>`}
 function openTask(id){const t=S.tasks.get(id);if(!t)return;sheetId=id;
-  const ppl=peopleL();const r=t.repeat||'';const preset=REP.some(x=>x[0]===r&&x[0]!=='custom');
+  const ppl=peopleL(true).filter(p=>!p.archived||whoL(t).includes(p.id));const r=t.repeat||'';const preset=REP.some(x=>x[0]===r&&x[0]!=='custom');
   let cn=1,cu='w',cd=[];if(r.startsWith('every:')){const s=r.split(':');cn=+s[1]||1;cu=s[2]||'w'}else if(r.startsWith('days:'))cd=r.slice(5).split(',').map(Number);
   const tm=t.time||'';const exact=/^\d\d?:\d\d$/.test(tm);
   const projs=projL(true).filter(p=>!p.archived||p.id===t.projectId);
@@ -606,11 +608,11 @@ const swBank=(k,id,cur)=>`<div class="swb" data-swb="${k}:${esc(id)}" hidden>${P
 function openSettings(){sheetId=null;
   sh.innerHTML=`<h2><span>Settings</span><button class="x" data-close aria-label="Close">×</button></h2>
   <div class="f"><span>Phone layout (this device)</span><div class="seg" id="layS">${[['bottom','Bottom bar'],['fab','Floating +'],['top','Top']].map(([k,n])=>`<button type="button" data-lay="${k}" class="${S.layout===k?'on':''}" aria-pressed="${S.layout===k}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Bottom bar: add box and tabs at the bottom. Floating +: a + button opens the add box. Top: everything at the top. Computers always use the top layout.</div></div>
-  <div class="f"><span>People</span>${peopleL().map(p=>`<div class="srow"><button type="button" class="sw" style="--c:${esc(p.color)}" data-swo="pc:${esc(p.id)}" aria-label="Color"></button><input type="text" value="${esc(p.name)}" data-pn="${esc(p.id)}" aria-label="Name"></div>${swBank('pc',p.id,p.color)}`).join('')}
+  <div class="f"><span>People</span>${peopleL(true).map(p=>`<div class="srow"><button type="button" class="sw" style="--c:${esc(p.color)}" data-swo="pc:${esc(p.id)}" aria-label="Color"></button><input type="text" value="${esc(p.name)}" data-pn="${esc(p.id)}" aria-label="Name"><button type="button" data-arch="people:${esc(p.id)}">${p.archived?'Restore':'Archive'}</button><button type="button" class="del" data-del="people:${esc(p.id)}">Delete</button></div>${swBank('pc',p.id,p.color)}`).join('')}
   <div class="srow"><input type="text" id="newP" placeholder="Add a person"><button id="addP">Add</button></div></div>
-  <div class="f"><span>Categories</span>${projL(true).map(p=>`<div class="srow"><button type="button" class="sw" style="--c:${esc(p.color)}" data-swo="jc:${esc(p.id)}" aria-label="Color"></button><input type="text" value="${esc(p.name)}" data-jn="${esc(p.id)}" aria-label="Name"><button data-editcat="${esc(p.id)}" aria-label="Edit icon and color">${esc(emo(p)||'Icon')}</button><button data-arch="${esc(p.id)}">${p.archived?'Restore':'Archive'}</button></div>${swBank('jc',p.id,p.color)}`).join('')}
+  <div class="f"><span>Categories</span>${projL(true).map(p=>`<div class="srow"><button type="button" class="sw" style="--c:${esc(p.color)}" data-swo="jc:${esc(p.id)}" aria-label="Color"></button><input type="text" value="${esc(p.name)}" data-jn="${esc(p.id)}" aria-label="Name"><button type="button" data-editcat="${esc(p.id)}" aria-label="Edit icon and color">${esc(emo(p)||'Icon')}</button><button type="button" data-arch="projects:${esc(p.id)}">${p.archived?'Restore':'Archive'}</button><button type="button" class="del" data-del="projects:${esc(p.id)}">Delete</button></div>${swBank('jc',p.id,p.color)}`).join('')}
   <div class="srow"><input type="text" id="newJ" placeholder="Add a category, e.g. Joni meds"><button id="addJ">Add</button></div></div>
-  <p class="meta">Archived categories are hidden from filters and new chores but keep their history.</p>
+  <p class="meta">Archived people and categories are hidden from filters and new chores but keep their history. Delete removes an item permanently.</p>
   ${window.__fb?`<div class="f"><span>Account</span><div class="srow"><span class="meta" style="flex:1;font-size:15px">Signed in as ${esc(window.__fb.email()||'')}</span><button type="button" id="fbOut">Sign out</button></div>
   <label class="srow" style="cursor:pointer"><span class="meta" style="flex:1;font-size:15px">Import a Home chores export (.json)</span><span class="pill" style="min-height:44px;display:inline-flex;align-items:center">Choose file<input type="file" id="fbImp" accept=".json,application/json" hidden></span></label></div>`:''}`;ov.hidden=false;
   const fo=sh.querySelector('#fbOut');if(fo)fo.addEventListener('click',()=>window.__fb.signOut());
@@ -638,7 +640,7 @@ sh.addEventListener('change',e=>{const d=e.target.dataset;if(!S.db)return;
   if(d.pn&&e.target.value.trim())upd('people/'+d.pn,{name:e.target.value.trim()},S.people,d.pn);
   if(d.jc){upd('projects/'+d.jc,{color:e.target.value},S.projects,d.jc);openSettings()}
   if(d.jn&&e.target.value.trim())upd('projects/'+d.jn,{name:e.target.value.trim()},S.projects,d.jn);});
-function addPerson(name,i){const id=uid();const p={name,color:PAL[i%PAL.length],order:i};S.people.set(id,{id,...p});chain('people/'+id,()=>S.db.doc('people/'+id).set(p));return id}
+function addPerson(name,i){const id=uid();const p={name,color:PAL[i%PAL.length],order:i,archived:false};S.people.set(id,{id,...p});chain('people/'+id,()=>S.db.doc('people/'+id).set(p));return id}
 function addProject(name,i,color,emoji){const id=uid();const p={name,color:color||PAL[(i+3)%PAL.length],emoji:emoji??emo({name}),archived:false};S.projects.set(id,{id,...p});chain('projects/'+id,()=>S.db.doc('projects/'+id).set(p));return id}
 
 /* ---------- clicks ---------- */
@@ -681,7 +683,12 @@ document.addEventListener('click',e=>{
   if((el=g('[data-mon]'))){const n=+el.dataset.mon;if(!n){S.month=today().slice(0,8)+'01';S.sel=today()}else if(S.cal==='week'){S.sel=addDays(S.sel,7*n);S.month=S.sel.slice(0,8)+'01'}else{const d=pd(S.month);d.setMonth(d.getMonth()+n);S.month=ymd(d)}render();return}
   if((el=g('[data-swo]'))){const b=sh.querySelector('[data-swb="'+el.dataset.swo+'"]');if(b)b.hidden=!b.hidden;return}
   if((el=g('[data-swp]'))){const [k,id,c]=el.dataset.swp.split(':');if(k==='pc')upd('people/'+id,{color:c},S.people,id);else upd('projects/'+id,{color:c},S.projects,id);openSettings();return}
-  if((el=g('[data-arch]'))){const p=S.projects.get(el.dataset.arch);if(p){upd('projects/'+p.id,{archived:!p.archived},S.projects,p.id);openSettings()}return}
+  if((el=g('[data-arch]'))){const [col,id]=el.dataset.arch.split(':');const map=col==='people'?S.people:S.projects;const item=map.get(id);if(item){upd(col+'/'+id,{archived:!item.archived},map,id);openSettings()}return}
+  if((el=g('[data-del]'))){if(!el.classList.contains('arm')){el.classList.add('arm');el.textContent='Tap again';setTimeout(()=>{if(el.isConnected){el.classList.remove('arm');el.textContent='Delete'}},3000);return}
+    const [col,id]=el.dataset.del.split(':');
+    if(col==='people'){S.people.delete(id);if(S.me===id){S.me='';LS.set('me','')}if(S.who.delete(id))LS.set('who2',[...S.who]);toast('Person deleted')}
+    else{S.projects.delete(id);if(S.proj.delete(id))LS.set('proj',[...S.proj]);toast('Category deleted')}
+    chain(col+'/'+id,()=>S.db.doc(col+'/'+id).delete());render();openSettings();return}
   if(g('#addP')){const v=$('#newP').value.trim();if(v){addPerson(v,S.people.size);render();openSettings()}return}
   if(g('#addJ')){const v=$('#newJ').value.trim();if(v){addProject(v,S.projects.size);render();openSettings()}return}
   if(g('#suGo')){const names=[$('#su1').value,$('#su2').value].map(s=>s.trim()).filter(Boolean);if(!names.length)return toast('Add at least one name');

@@ -472,9 +472,12 @@ function renderQuick(){const d=S.draft,td=today(),on=b=>b?'on':'';
 document.addEventListener('change',e=>{if(e.target.id==='qDate'){S.draft.due=e.target.value;renderQuick()}});
 
 /* voice */
-{const mic=$('#mic'),hint=$('#vhint'),inp=$('#addIn');const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
+{const mic=$('#mic'),hint=$('#vhint'),inp=$('#addIn');const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,stop=()=>{};
  const say=m=>{hint.textContent=m;hint.hidden=!m};
+ const snd=w=>w.toLowerCase().replace(/ph/g,'f').replace(/(.)\1+/g,'$1');
+ const fixNames=t=>t.replace(/\p{L}+/gu,w=>peopleL().find(p=>snd(p.name)===snd(w))?.name||w);
  const fill=async text=>{
+  text=fixNames(text);
   if(!window.__fb?.voice)return say('Voice didn’t load. Close the app and open it again.');
   mic.disabled=true;say('Reading “'+text+'”…');
   try{const ppl=peopleL(),cats=[...S.projects.values()].filter(p=>!p.archived);
@@ -486,7 +489,7 @@ document.addEventListener('change',e=>{if(e.target.id==='qDate'){S.draft.due=e.t
    if(S.pmode!=='mixed'){S.scope=priv?'mine':'home';LS.set('scope',S.scope)}
    const time=/^([01]?\d|2[0-3]):[0-5]\d$/.test(c.time)?c.time.padStart(5,'0'):toggleSlot(c.time.split(',').filter(w=>TW[w]).join(','),'');
    const repeat=/^(daily|weekdays|weekends|weekly|biweekly|monthly|quarterly|yearly|every:\d{1,2}:[dwm]|days:[0-6](,[0-6])*)$/.test(c.repeat)?c.repeat:'';
-   S.draft={...freshDraft(),raw:c.title.trim(),assignee:priv?[]:who,mode:who.length>1?c.mode:'',due:/^\d{4}-\d\d-\d\d$/.test(c.due)?c.due:'',time,repeat,pr:c.priority,priv,projectId:match(priv)?.id||''};
+   S.draft={...freshDraft(),raw:fixNames(c.title.trim()),assignee:priv?[]:who,mode:who.length>1?c.mode:'',due:/^\d{4}-\d\d-\d\d$/.test(c.due)?c.due:'',time,repeat,pr:c.priority,priv,projectId:match(priv)?.id||''};
    inp.value=S.draft.raw;S.qOpen=true;S.drawer=true;render();
    say((who.length>1?(c.mode==='each'?'Each person checks it off. ':'Either of you can check it off. '):'')+'Check the details, then tap '+(S.layout==='fab'&&matchMedia('(max-width:600px)').matches?'Save':'Add')+'.');
   }catch(e){say(e&&e.message||'Voice didn’t work. Try again.')}
@@ -513,23 +516,30 @@ document.addEventListener('change',e=>{if(e.target.id==='qDate'){S.draft.due=e.t
   S.draft=d;inp.value=heard;S.qOpen=true;S.drawer=true;render()};
  const listen=()=>{
   if(!SR){inp.focus();return say('Use your keyboard’s microphone: say what, who, when, how often. Then tap 🎤.')}
-  let heard='',quiet;rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;rec.continuous=true;
-  // Keep listening through short pauses; stop after 2.5 seconds of silence.
-  const arm=ms=>{clearTimeout(quiet);quiet=setTimeout(()=>rec?.stop(),ms)};
-  rec.onresult=e=>{heard=[...e.results].map(r=>r[0].transcript).join(' ').trim();say('Listening… tap 🎤 when done.');live(heard);arm(2500)};
-  rec.onerror=e=>{if(e.error!=='no-speech'&&e.error!=='aborted'){heard='';inp.focus();say('Couldn’t listen. Use your keyboard’s microphone, then tap 🎤.')}};
-  rec.onend=()=>{clearTimeout(quiet);rec=null;mic.classList.remove('on');if(heard)fill(heard);else if(hint.textContent.startsWith('Listening'))say('Didn’t catch that. Tap 🎤 to try again.')};
-  mic.classList.add('on');say('Listening… say what, who, when, how often.');rec.start();arm(8000)};
+  let heard='',base='',quiet,want=true,failed=false;
+  const idle=mic.textContent;
+  // Stops when you tap again, or after a long silence in case the tap is forgotten.
+  const arm=()=>{clearTimeout(quiet);quiet=setTimeout(stop,10000)};
+  stop=()=>{want=false;rec?.stop()};
+  const finish=()=>{clearTimeout(quiet);rec=null;mic.classList.remove('on');mic.textContent=idle;
+   if(failed)return;if(heard)fill(heard);else say('Didn’t catch that. Tap 🎤 to try again.')};
+  const session=()=>{rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;rec.continuous=true;
+   rec.onresult=e=>{heard=fixNames((base+' '+[...e.results].map(r=>r[0].transcript).join(' ')).replace(/\s+/g,' ').trim());say('Listening… take your time, then tap ✓.');live(heard);arm()};
+   rec.onerror=e=>{if(e.error!=='no-speech'&&e.error!=='aborted'){want=false;if(!heard){failed=true;inp.focus();say('Couldn’t listen. Use your keyboard’s microphone, then tap 🎤.')}}};
+   // Phones end a session at every pause, so start another one until you say you're done.
+   rec.onend=()=>{if(want){base=heard;try{session();return}catch(_){}}finish()};
+   rec.start()};
+  mic.classList.add('on');mic.textContent='✓';say('Listening… say what, who, when, how often, then tap ✓.');arm();session()};
  mic.addEventListener('click',()=>{
   if(!S.db)return;
-  if(rec){rec.stop();return}
+  if(rec){stop();return}
   const typed=inp.value.trim();if(typed&&typed!==S.draft.raw)return fill(typed);
   listen()});
  // Floating mic: open the add box and start listening in the same tap (browsers require the tap).
  $('#micFab').addEventListener('click',()=>{
   if(!S.db||rec)return;
   inp.value='';S.draft=freshDraft();document.body.classList.add('add-open');S.qOpen=true;renderQuick();listen()});
- $('#addForm').addEventListener('submit',()=>say(''));$('#addClose').addEventListener('click',()=>{rec?.abort();say('')})}
+ $('#addForm').addEventListener('submit',()=>say(''));$('#addClose').addEventListener('click',()=>{if(rec){rec.onend=()=>{};rec.abort();rec=null;mic.classList.remove('on');mic.textContent='🎤'}say('')})}
 
 /* shortcut dropdown */
 {const inp=$('#addIn'),ul=$('#sug');let sg={items:[],i:0,s:0,e:0};

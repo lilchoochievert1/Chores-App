@@ -129,3 +129,5 @@ exports.choreReminders = onSchedule({ schedule: 'every 5 minutes', timeZone: TZ 
     await sendToTokens(tokens, j.t.title || 'Chore reminder', j.body, 'remind-' + j.id + '-' + j.key);
   }
 });
+
+exports.voice = require('./voice').voice;

@@ -85,7 +85,15 @@ async function start() {
     });
   }
 
+  let callVoice = null;
   window.__fb = {
+    async voice(data) {
+      if (!callVoice) {
+        const Fn = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-functions.js`);
+        callVoice = Fn.httpsCallable(Fn.getFunctions(app, 'us-central1'), 'voice');
+      }
+      return (await callVoice(data)).data;
+    },
     email: () => auth.currentUser && auth.currentUser.email,
     signOut: () => A.signOut(auth).then(() => location.reload()),
     async importData(obj) {

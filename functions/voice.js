@@ -1,0 +1,85 @@
+// Turns a spoken sentence into chore fields with Claude. The API key is a Firebase secret.
+const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { defineSecret } = require('firebase-functions/params');
+const Anthropic = require('@anthropic-ai/sdk');
+const admin = require('firebase-admin');
+
+const apiKey = defineSecret('ANTHROPIC_API_KEY');
+
+const clip = (v, n) => String(v ?? '').slice(0, n);
+const names = (list, n = 40) => [...new Set((Array.isArray(list) ? list : []).slice(0, n).map((x) => clip(x, 40)).filter(Boolean))];
+
+// Only the household may call this (it spends money). Set ALLOWED_EMAILS in functions/.env.
+function household(req) {
+  const allowed = (process.env.ALLOWED_EMAILS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+  const t = req.auth?.token;
+  if (!t?.email_verified || !allowed.includes(String(t.email).toLowerCase())) throw new HttpsError('permission-denied', 'Not a household account.');
+}
+
+exports.voice = onCall({ secrets: [apiKey], maxInstances: 2, timeoutSeconds: 60 }, async (req) => {
+  household(req);
+  const d = req.data || {};
+  const noteRef = admin.firestore().doc('household/about');
+  if (d.op === 'getNote') return { note: (await noteRef.get()).data()?.note || '' };
+  if (d.op === 'setNote') { await noteRef.set({ note: clip(d.note, 2000) }); return { ok: true }; }
+
+  const text = clip(d.text, 600).trim();
+  if (!text) throw new HttpsError('invalid-argument', 'Nothing to read.');
+  const people = names(d.people);
+  const categories = names(d.categories);
+  const personal = names(d.personalCategories);
+  const note = (await noteRef.get()).data()?.note || '';
+
+  const str = { type: 'string' };
+  const schema = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['title', 'who', 'mode', 'due', 'time', 'repeat', 'category', 'priority', 'personal'],
+    properties: {
+      title: str,
+      who: { type: 'array', items: people.length ? { type: 'string', enum: people } : str },
+      mode: { type: 'string', enum: ['any', 'each'] },
+      due: str,
+      time: str,
+      repeat: str,
+      category: { type: 'string', enum: ['', ...new Set([...categories, ...personal])] },
+      priority: { type: 'integer', enum: [0, 1, 2, 3, 4] },
+      personal: { type: 'boolean' },
+    },
+  };
+
+  const system = `You turn one spoken sentence into a chore for a household to-do app. The sentence comes from speech recognition, so names may be misspelled.
+Today is ${clip(d.today, 10)} (${clip(d.weekday, 10)}). The speaker is ${clip(d.me, 40) || 'unknown'}.
+People: ${people.join(', ')}.
+Shared categories: ${categories.join(', ') || 'none'}.
+Speaker's private categories: ${personal.join(', ') || 'none'}.
+About the household: ${note || 'nothing noted'}
+
+Fields:
+- title: short action, without the who, when, or how often.
+- who: people named; "I"/"me" is the speaker; "we"/"us" is everyone. Empty if nobody is mentioned.
+- mode: "each" only if every person must do it separately, otherwise "any".
+- due: YYYY-MM-DD, or "" if no date is implied. A repeating chore with no date starts today.
+- time: "HH:MM" (24-hour) for a clock time, or a comma list from morning,afternoon,evening,night, or "".
+- repeat: "", daily, weekdays, weekends, weekly, biweekly, monthly, quarterly, yearly, "every:N:d|w|m", or "days:" followed by weekday numbers with 0=Sunday (e.g. days:1,4).
+- category: the best fit from the lists, or "" if none fits.
+- priority: 1 low, 2 normal, 3 high, 4 urgent, 0 if not indicated.
+- personal: true only if the speaker says it is private or personal, or it clearly belongs in a private category such as work.`;
+
+  let res;
+  try {
+    res = await new Anthropic({ apiKey: apiKey.value() }).messages.create({
+      model: 'claude-haiku-5-5',
+      max_tokens: 4000,
+      system,
+      output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+      messages: [{ role: 'user', content: text }],
+    });
+  } catch (e) {
+    console.error('Claude request failed', e.status, e.message);
+    throw new HttpsError('unavailable', e.status === 401 ? 'The Claude API key was rejected.' : 'Couldn’t reach Claude. Try again.');
+  }
+  const out = res.content.find((b) => b.type === 'text');
+  if (res.stop_reason !== 'end_turn' || !out) throw new HttpsError('internal', 'Couldn’t read that. Try rephrasing.');
+  return { chore: JSON.parse(out.text) };
+});

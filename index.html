@@ -60,9 +60,10 @@ button{cursor:pointer}
 <div class="add-scrim" id="addScrim"></div>
 <header class="top">
   <div class="addh"><b>New chore</b><button type="button" class="x" id="addClose" aria-label="Close">×</button></div>
-  <div class="th"><h1>Home chores</h1><button class="pill" id="meBtn">Who are you?</button><button class="pill" id="setBtn" aria-label="People and projects">Settings</button></div>
+  <div class="th"><h1><img src="icon.svg" alt="">Home chores</h1><button class="pill" id="meBtn">Who are you?</button><button class="pill" id="setBtn" aria-label="People and projects">Settings</button></div>
   <div class="stat" id="stat">Connecting…</div>
-  <form class="add" id="addForm" autocomplete="off"><div class="addw"><input id="addIn" placeholder="Add a chore… e.g. Take out recycling @name #house !3 tue" aria-label="New chore" role="combobox" aria-controls="sug" aria-expanded="false"><ul class="sug" id="sug" role="listbox" hidden></ul></div><button>Add</button></form>
+  <form class="add" id="addForm" autocomplete="off"><div class="addw"><input id="addIn" placeholder="Add a chore… e.g. Take out recycling @name #house !3 tue" aria-label="New chore" role="combobox" aria-controls="sug" aria-expanded="false"><ul class="sug" id="sug" role="listbox" hidden></ul></div><button type="button" id="mic" aria-label="Add by voice">🎤</button><button>Add</button></form>
+  <div class="vhint" id="vhint" role="status" hidden></div>
   <div class="qk" id="qk"></div>
   <div class="hint" id="hint">Tip: you can also type <code>@name</code> · <code>#category</code> · <code>!1–4</code> · a day like <code>tue</code></div>
   <button type="submit" form="addForm" class="add-save">Save</button>
@@ -82,7 +83,9 @@ button{cursor:pointer}
 .bar .bw{gap:8px}.bar{padding:8px max(4vw,16px)}
 .tabs a{min-height:36px;padding:6px 14px}@media(max-width:600px){.tabs{width:100%}.tabs a{flex:1;justify-content:center;padding:6px 8px}}
 .lh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;font-size:14px;color:var(--mut);font-weight:600}
-.addw{position:relative;flex:1;display:flex}
+.addw{position:relative;flex:1;display:flex;min-width:0}
+.add #mic{flex:none;padding:0;width:48px;background:var(--soft);color:var(--ink);font-size:20px}.add #mic.on{background:var(--red);color:#fff}
+.vhint{max-width:1240px;margin:6px auto 0;font-size:14px;font-weight:600;color:var(--mut)}.vhint[hidden]{display:none}
 .sug{position:absolute;left:0;right:0;top:56px;z-index:30;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px #0003;padding:6px;margin:0;list-style:none}
 .sug[hidden]{display:none}
 .sug li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;cursor:pointer;min-height:44px}
@@ -135,6 +138,7 @@ button{cursor:pointer}
 .sep{flex:none;width:1px;background:var(--line);margin:4px 2px}
 </style>
 <nav class="bar"><div class="bw">
+  <div class="brand"><span class="logo"><img src="icon.svg" alt="">Home chores</span><div class="scope" id="scopeW" role="group" aria-label="Household or personal" hidden></div></div>
   <div class="fline"><div class="chips fpills" id="fpills" role="toolbar" aria-label="Filters"></div><span class="micons"><button type="button" class="mbtn" id="meBtn2" aria-label="Who are you?">?</button><button type="button" class="mbtn" id="setBtn2" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></span></div>
   <div class="fpanel" id="fpanel" hidden>
     <div data-fp="who" hidden><div class="chips" id="who"></div></div>
@@ -168,7 +172,6 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
 .pri.p2{color:var(--ink);border-color:var(--ink)}.pri.p3{background:color-mix(in srgb,var(--yel) 55%,var(--card));border-color:var(--yel);color:var(--ink)}.pri.p4{background:color-mix(in srgb,var(--red) 16%,var(--card));border-color:var(--red);color:var(--red)}
 .stg{font-weight:600;color:var(--ink)}
 </style>
-<div class="seg" id="scopeW" style="justify-content:center;margin:12px 0 0" hidden></div>
 <main id="view"><div class="msg">Loading your chores…</div></main>
 <style>
 .calh{display:flex;align-items:center;gap:8px;margin-bottom:10px}
@@ -253,6 +256,11 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
 .micons{display:none;gap:6px;flex:none}.mbtn{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;font-weight:800;font-size:15px;color:var(--ink);padding:0}
 .mbtn.me{background:var(--c);border-color:var(--c);color:#fff}
 .fab,.add-scrim,.addh,.add-save{display:none}
+.th h1 img{width:1.05em;height:1.05em;vertical-align:-.17em;margin-right:8px}
+.brand{display:flex;align-items:center;gap:8px}.brand .logo{display:none}
+.scope{margin-left:auto;display:flex;gap:2px;background:var(--soft);border-radius:999px;padding:2px}.scope[hidden]{display:none}
+.scope button{border:0;background:transparent;color:var(--mut);font-weight:700;font-size:12px;border-radius:999px;padding:0 10px;min-height:28px}.scope button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
+@media(max-width:600px){.brand .logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:18px}.brand .logo img{width:28px;height:28px}}
 @media(max-width:600px){
   .th h1{display:none}.th{margin-bottom:8px}
   .hero{flex-wrap:nowrap;gap:6px;margin-bottom:12px}.hero button{flex:1 1 0;display:flex;align-items:baseline;justify-content:center;gap:4px;padding:6px 4px!important;border-radius:12px}.hero .o b,.hero b{display:inline;font-size:18px}.hero span{font-size:12.5px!important}
@@ -263,7 +271,7 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
   body.lay-bottom .tabbar .tabs,body.lay-fab .tabbar .tabs{background:transparent;padding:0}
   body.lay-bottom .tabbar .tabs a.on,body.lay-fab .tabbar .tabs a.on{box-shadow:none;background:var(--soft)}
   body.lay-bottom .top{position:fixed;left:0;right:0;bottom:57px;z-index:29;display:flex;flex-direction:column;padding:8px 12px;border-bottom:0;border-top:1px solid color-mix(in srgb,var(--bink) 14%,transparent);box-shadow:0 -6px 20px #0000001a}
-  body.lay-bottom .top .add{order:3}body.lay-bottom .top .qk{order:1;margin:0 0 8px}body.lay-bottom .top .hint{order:2;margin:0 0 8px}
+  body.lay-bottom .top .add{order:3}body.lay-bottom .top .vhint{order:2;margin:0 0 8px}body.lay-bottom .top .qk{order:1;margin:0 0 8px}body.lay-bottom .top .hint{order:2;margin:0 0 8px}
   body.lay-bottom .add input,body.lay-fab .add input{height:46px}body.lay-bottom .add button{height:46px}
   body.lay-bottom .sug{top:auto;bottom:52px}
   body.lay-bottom main{padding-bottom:150px}body.lay-fab main{padding-bottom:140px}
@@ -273,7 +281,8 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
   body.lay-fab.add-open .addh{display:flex;justify-content:space-between;align-items:center;order:0}
   body.lay-fab.add-open .addh b{font-size:20px;font-weight:800}
   body.lay-fab.add-open .add{order:1}
-  body.lay-fab.add-open .add>button{display:none}
+  body.lay-fab.add-open .add>button:not(#mic){display:none}
+  body.lay-fab.add-open .vhint{order:1;margin:0}
   body.lay-fab.add-open .hint{order:2;margin:0}
   body.lay-fab.add-open .qk{order:3;margin:0}
   body.lay-fab.add-open .add-save{display:block;order:4;width:100%;min-height:46px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:700;font-size:16px;margin-top:4px;flex:none}
@@ -415,7 +424,7 @@ function parseAdd(str){
     if((m=x.match(/^!([1-4])$/))){r.pr=+m[1];continue}
     keep.push(x)}
   r.title=keep.join(' ');return r}
-S.fopen='';S.qOpen=false;S.layout=LS.get('layout','bottom');
+S.fopen='';S.qOpen=false;S.layout=LS.get('layout','fab');
 function applyLayout(){const b=document.body;b.classList.remove('lay-bottom','lay-fab','lay-top','add-open');b.classList.add('lay-'+S.layout)}applyLayout();
 S.cal=LS.get('cal','month');
 const freshDraft=()=>({assignee:null,due:'',projectId:'',pr:0,time:'',repeat:''});
@@ -425,11 +434,11 @@ const draftPriv=()=>!!myEmail()&&(S.pmode==='mixed'?!!S.draft.priv:S.scope==='mi
 function defaultProj(priv){const l=projL().filter(p=>!!p.priv===!!priv),gen=l.find(x=>x.name.toLowerCase()==='general');return (S.proj.size===1&&l.some(p=>S.proj.has(p.id))?[...S.proj][0]:'')||gen?.id||''}
 $('#addForm').addEventListener('submit',e=>{e.preventDefault();const inp=$('#addIn');const v=inp.value.trim();if(!v){inp.focus();return}
   if(!S.me){openMe();toast('Pick who you are first');return}
-  const p=parseAdd(v);if(!p.title)return toast('Give the chore a name');const d=S.draft;
+  const p=v===S.draft.raw?{title:v,assignees:[],projectId:'',pr:0,due:''}:parseAdd(v);if(!p.title)return toast('Give the chore a name');const d=S.draft;
   const dw=defaultWho();const who=p.assignees.length?p.assignees:(d.assignee!==null?d.assignee:(dw?[dw]:[]));
   const priv=p.projectId?!!proj(p.projectId)?.priv:draftPriv();
   const dp=proj(d.projectId),pid=p.projectId||(dp&&!!dp.priv===priv?d.projectId:'')||defaultProj(priv);
-  const t={id:uid(),title:p.title,notes:'',projectId:pid,...asg(priv?[]:who),...(priv?{priv:true}:{}),createdBy:S.me,stage:'todo',due:p.due||d.due||'',time:d.time||'',repeat:d.repeat||'',votes:{[S.me]:p.pr||d.pr||2},sortOrder:Date.now(),createdAt:Date.now(),completedAt:null};
+  const t={id:uid(),title:p.title,notes:'',projectId:pid,...asg(priv?[]:who),...(priv?{priv:true}:{}),createdBy:S.me,stage:'todo',due:p.due||d.due||'',time:d.time||'',repeat:d.repeat||'',...(d.mode?{mode:d.mode}:{}),votes:{[S.me]:p.pr||d.pr||2},sortOrder:Date.now(),createdAt:Date.now(),completedAt:null};
   if(t.repeat)t.seriesId=t.id;
   create(t);inp.value='';S.draft={...freshDraft(),priv:S.draft.priv};if(S.layout==='fab'&&matchMedia('(max-width:600px)').matches){document.body.classList.remove('add-open');S.qOpen=false;inp.blur()}renderQuick();toast('Added “'+t.title+'”'+(t.due?' · '+dueLabel(t):''));});
 function renderQuick(){const d=S.draft,td=today(),on=b=>b?'on':'';
@@ -448,11 +457,43 @@ function renderQuick(){const d=S.draft,td=today(),on=b=>b?'on':'';
   if(S.drawer){
     h+=`<div class="drawer">${isFab?'':catRow}
     <div class="qr"><b>Priority</b>${[1,2,3,4].map(n=>chip('pr',n,PR[n],PRC[n],(d.pr||2)===n)).join('')}</div>
-    <div class="qr"><b>Time</b>${[['','Any time'],['morning','Morning'],['afternoon','Afternoon'],['evening','Evening'],['night','Night']].map(([v,n])=>chip('time',v,n,'',v?d.time.split(',').includes(v):!d.time)).join('')}</div>
-    <div class="qr"><b>Repeat</b>${[['','No'],['daily','Daily'],['weekdays','Weekdays'],['weekly','Weekly'],['biweekly','Every 2 wks'],['monthly','Monthly']].map(([v,n])=>chip('repeat',v,n,'',d.repeat===v)).join('')}</div></div>`}
+    <div class="qr"><b>Time</b>${[['','Any time'],['morning','Morning'],['afternoon','Afternoon'],['evening','Evening'],['night','Night']].map(([v,n])=>chip('time',v,n,'',v?d.time.split(',').includes(v):!d.time)).join('')}${/^\d/.test(d.time)?chip('time',d.time,fmtTime(d.time),'',true):''}</div>
+    <div class="qr"><b>Repeat</b>${[['','No'],['daily','Daily'],['weekdays','Weekdays'],['weekly','Weekly'],['biweekly','Every 2 wks'],['monthly','Monthly']].map(([v,n])=>chip('repeat',v,n,'',d.repeat===v)).join('')}${d.repeat&&!['daily','weekdays','weekly','biweekly','monthly'].includes(d.repeat)?chip('repeat',d.repeat,repLabel(d.repeat),'',true):''}</div></div>`}
   h+=`<div class="qr"><button type="button" class="cq more" data-qdrawer aria-expanded="${S.drawer}">${S.drawer?'Fewer options ▴':'More options ▾'}</button></div>`;
   $('#qk').innerHTML=h;}
 document.addEventListener('change',e=>{if(e.target.id==='qDate'){S.draft.due=e.target.value;renderQuick()}});
+
+/* voice */
+{const mic=$('#mic'),hint=$('#vhint'),inp=$('#addIn');const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
+ const say=m=>{hint.textContent=m;hint.hidden=!m};
+ const fill=async text=>{
+  if(!window.__fb?.voice)return say('Voice needs you to be signed in.');
+  mic.disabled=true;say('Reading “'+text+'”…');
+  try{const ppl=peopleL(),cats=[...S.projects.values()].filter(p=>!p.archived);
+   const {chore:c}=await window.__fb.voice({text,today:today(),weekday:pd(today()).toLocaleDateString('en-US',{weekday:'long'}),me:person(S.me)?.name||'',
+    people:ppl.map(p=>p.name),categories:cats.filter(p=>!p.priv).map(p=>p.name),personalCategories:cats.filter(p=>p.priv).map(p=>p.name)});
+   const who=ppl.filter(p=>c.who.includes(p.name)).map(p=>p.id);
+   const match=priv=>cats.find(p=>!!p.priv===priv&&p.name===c.category);
+   const priv=!!myEmail()&&(c.personal||!!match(true)&&!match(false));
+   if(S.pmode!=='mixed'){S.scope=priv?'mine':'home';LS.set('scope',S.scope)}
+   const time=/^([01]?\d|2[0-3]):[0-5]\d$/.test(c.time)?c.time.padStart(5,'0'):toggleSlot(c.time.split(',').filter(w=>TW[w]).join(','),'');
+   const repeat=/^(daily|weekdays|weekends|weekly|biweekly|monthly|quarterly|yearly|every:\d{1,2}:[dwm]|days:[0-6](,[0-6])*)$/.test(c.repeat)?c.repeat:'';
+   S.draft={...freshDraft(),raw:c.title.trim(),assignee:priv?[]:who,mode:who.length>1?c.mode:'',due:/^\d{4}-\d\d-\d\d$/.test(c.due)?c.due:'',time,repeat,pr:c.priority,priv,projectId:match(priv)?.id||''};
+   inp.value=S.draft.raw;S.qOpen=true;S.drawer=true;render();
+   say((who.length>1?(c.mode==='each'?'Each person checks it off. ':'Either of you can check it off. '):'')+'Check the details, then tap '+(S.layout==='fab'&&matchMedia('(max-width:600px)').matches?'Save':'Add')+'.');
+  }catch(e){say(e&&e.message||'Voice didn’t work. Try again.')}
+  mic.disabled=false};
+ mic.addEventListener('click',()=>{
+  if(!S.db)return;
+  if(rec){rec.stop();return}
+  const typed=inp.value.trim();if(typed&&typed!==S.draft.raw)return fill(typed);
+  if(!SR){inp.focus();return say('Use your keyboard’s microphone: say what, who, when, how often. Then tap 🎤.')}
+  let heard='';rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;
+  rec.onresult=e=>{heard=[...e.results].map(r=>r[0].transcript).join(' ');say('“'+heard+'”')};
+  rec.onerror=e=>{if(e.error!=='no-speech'&&e.error!=='aborted'){heard='';inp.focus();say('Couldn’t listen. Use your keyboard’s microphone, then tap 🎤.')}};
+  rec.onend=()=>{rec=null;mic.classList.remove('on');if(heard)fill(heard);else if(hint.textContent.startsWith('Listening'))say('Didn’t catch that. Tap 🎤 to try again.')};
+  mic.classList.add('on');say('Listening… say what, who, when, how often.');rec.start()});
+ $('#addForm').addEventListener('submit',()=>say(''));$('#addClose').addEventListener('click',()=>{rec?.abort();say('')})}
 
 /* shortcut dropdown */
 {const inp=$('#addIn'),ul=$('#sug');let sg={items:[],i:0,s:0,e:0};
@@ -477,7 +518,7 @@ document.addEventListener('change',e=>{if(e.target.id==='qDate'){S.draft.due=e.t
 /* ---------- render ---------- */
 function view(){const h=location.hash.slice(1);return['today','list','calendar','board'].includes(h)?h:'today'}
 function renderScope(){const w=$('#scopeW');w.hidden=S.pmode==='mixed'||!myEmail();
-  w.innerHTML=[['home','Household'],['mine','🔒 Personal']].map(([k,n])=>`<button type="button" class="chip-f ${S.scope===k?'on':''}" data-scope="${k}" aria-pressed="${S.scope===k}">${n}</button>`).join('')}
+  w.innerHTML=[['home','Household'],['mine','Personal']].map(([k,n])=>`<button type="button" class="${S.scope===k?'on':''}" data-scope="${k}" aria-pressed="${S.scope===k}">${n}</button>`).join('')}
 function render(){renderScope();renderTop();renderFilters();renderQuick();
   const v=view();document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   const m=$('#view');
@@ -655,9 +696,10 @@ function openMe(){sheetId=null;sh.innerHTML=`<h2><span>Who’s using this device
 const swBank=(k,id,cur)=>`<div class="swb" data-swb="${k}:${esc(id)}" hidden>${PAL.map(c=>`<button type="button" data-swp="${k}:${esc(id)}:${c}" style="--c:${c}" class="${c.toLowerCase()===String(cur||'').toLowerCase()?'on':''}" aria-label="Color ${c}"></button>`).join('')}<label class="swc" title="Custom color">+<input type="color" value="${esc(cur)}" data-${k}="${esc(id)}" aria-label="Custom color"></label></div>`;
 function openSettings(){sheetId=null;
   sh.innerHTML=`<h2><span>Settings</span><button class="x" data-close aria-label="Close">×</button></h2>
-  <div class="f"><span>Phone layout (this device)</span><div class="seg" id="layS">${[['bottom','Bottom bar'],['fab','Floating +'],['top','Top']].map(([k,n])=>`<button type="button" data-lay="${k}" class="${S.layout===k?'on':''}" aria-pressed="${S.layout===k}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Bottom bar: add box and tabs at the bottom. Floating +: a + button opens the add box. Top: everything at the top. Computers always use the top layout.</div></div>
+  <div class="f"><span>Phone layout (this device)</span><div class="seg" id="layS">${[['fab','Floating +'],['bottom','Bottom bar'],['top','Top']].map(([k,n])=>`<button type="button" data-lay="${k}" class="${S.layout===k?'on':''}" aria-pressed="${S.layout===k}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Bottom bar: add box and tabs at the bottom. Floating +: a + button opens the add box. Top: everything at the top. Computers always use the top layout.</div></div>
   <div class="f"><span>Default reminder for timed chores (this device)</span><div class="seg" id="remS">${REM.map(([m,n])=>`<button type="button" data-rd="${m}" class="${remDef()===m?'on':''}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Used when you give a chore a time. Change it per chore in the chore itself.</div></div>
   ${myEmail()?`<div class="f"><span>Personal to-dos (this device)</span><div class="seg">${[['separate','Separate space'],['mixed','Mixed in']].map(([k,n])=>`<button type="button" data-pm="${k}" class="${S.pmode===k?'on':''}" aria-pressed="${S.pmode===k}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Only your Google account can see personal items. Separate space adds a Household | Personal switch; Mixed in shows both in one list, marked 🔒.</div></div>`:''}
+  ${window.__fb?.voice?`<label class="f"><span>About our household (for voice)</span><textarea id="hhNote" placeholder="Pets, who takes meds, nicknames for rooms…" disabled></textarea><div class="meta">Sent to Claude with each voice chore so it can pick the right category. Shared by both of you.</div></label>`:''}
   <div class="f"><span>People</span>${peopleL(true).map(p=>`<div class="srow"><button type="button" class="sw" style="--c:${esc(p.color)}" data-swo="pc:${esc(p.id)}" aria-label="Color"></button><input type="text" value="${esc(p.name)}" data-pn="${esc(p.id)}" aria-label="Name"><button type="button" data-arch="people:${esc(p.id)}">${p.archived?'Restore':'Archive'}</button><button type="button" class="del" data-del="people:${esc(p.id)}">Delete</button></div>${swBank('pc',p.id,p.color)}`).join('')}
   <div class="srow"><input type="text" id="newP" placeholder="Add a person"><button id="addP">Add</button></div></div>
   <div class="f"><span>Categories</span>${projL(true).map(p=>`<div class="srow"><button type="button" class="sw" style="--c:${esc(p.color)}" data-swo="jc:${esc(p.id)}" aria-label="Color"></button><input type="text" value="${esc(p.name)}" data-jn="${esc(p.id)}" aria-label="Name"><button type="button" data-editcat="${esc(p.id)}" aria-label="Edit icon and color">${esc(emo(p)||'Icon')}</button><button type="button" data-arch="projects:${esc(p.id)}">${p.archived?'Restore':'Archive'}</button><button type="button" class="del" data-del="projects:${esc(p.id)}">Delete</button></div>${swBank('jc',p.id,p.color)}`).join('')}
@@ -672,6 +714,8 @@ function openSettings(){sheetId=null;
   const fe=sh.querySelector('#fbExp');if(fe)fe.addEventListener('click',exportJSON);
   const fp=sh.querySelector('#fbPush');if(fp)fp.addEventListener('click',async()=>{try{if(window.__fb.pushState().enabled){await window.__fb.disablePush();toast('Notifications disabled')}else{const r=await window.__fb.enablePush(S.me);toast(r.hasVapid?'Notifications enabled':'Allowed! Add vapidKey in firebase-config.js for background push')}openSettings()}catch(e){toast(e&&e.message||e)}});
   sh.querySelector('#remS').addEventListener('click',e=>{const b=e.target.closest('[data-rd]');if(!b)return;LS.set('remDef',+b.dataset.rd);sh.querySelectorAll('#remS button').forEach(x=>x.classList.toggle('on',x===b))});
+  const hn=sh.querySelector('#hhNote');if(hn){window.__fb.voice({op:'getNote'}).then(r=>{hn.value=r.note;hn.disabled=false}).catch(()=>{hn.placeholder='Couldn’t load the note.'});
+    hn.addEventListener('change',()=>window.__fb.voice({op:'setNote',note:hn.value}).then(()=>toast('Saved')).catch(()=>toast('Couldn’t save the note')))}
   const ft=sh.querySelector('#fbTest');if(ft)ft.addEventListener('click',()=>window.__fb.testPush().catch(e=>toast(e&&e.message||e)));
   const fi=sh.querySelector('#fbImp');if(fi)fi.addEventListener('change',async()=>{const f=fi.files&&fi.files[0];if(!f)return;try{const n=await window.__fb.importData(JSON.parse(await f.text()));toast('Imported '+n+' items');closeSheet()}catch(e){toast('Import failed: '+(e&&e.message||e))}})}
 function exportJSON(){const pack=(m,priv)=>Object.fromEntries([...m.entries()].filter(([,v])=>priv===undefined||!!v.priv===priv).map(([id,v])=>{const d={...v};delete d.id;delete d.priv;return[id,d]}));
@@ -711,7 +755,7 @@ document.addEventListener('click',e=>{
   const g=s=>e.target.closest(s);let el;
   if(g('[data-close]'))return closeSheet();
   if((el=g('[data-qa]'))){const k=el.dataset.qa;let v=el.dataset.qv;if(k==='pr')v=+v;const d=S.draft;
-    if(k==='priv'){d.priv=!d.priv;d.projectId=''}else if(k==='assignee'){const dw=defaultWho();const cur=d.assignee===null?(dw?[dw]:[]):d.assignee;d.assignee=!v?[]:cur.includes(v)?cur.filter(x=>x!==v):[...cur,v]}else if(k==='projectId')d.projectId=v;else if(k==='pr')d.pr=v;else if(k==='time')d.time=v?toggleSlot(d.time,v):'';else d[k]=(d[k]===v&&v!=='')?'':v;renderQuick();return}
+    if(k==='priv'){d.priv=!d.priv;d.projectId=''}else if(k==='assignee'){const dw=defaultWho();const cur=d.assignee===null?(dw?[dw]:[]):d.assignee;d.assignee=!v?[]:cur.includes(v)?cur.filter(x=>x!==v):[...cur,v]}else if(k==='projectId')d.projectId=v;else if(k==='pr')d.pr=v;else if(k==='time')d.time=!v||v===d.time&&/^\d/.test(v)?'':toggleSlot(/^\d/.test(d.time)?'':d.time,v);else d[k]=(d[k]===v&&v!=='')?'':v;renderQuick();return}
   if((el=g('[data-jump]'))){const id=el.dataset.jump;if(id==='t-done'){S.doneOpen=true;render()}const tg=document.getElementById(id);if(tg){tg.scrollIntoView({behavior:'smooth',block:'start'});if(id==='t-done'&&!S.tasks.size)toast('Nothing done yet today')}return}
   if((el=g('[data-lay]'))){S.layout=el.dataset.lay;LS.set('layout',S.layout);applyLayout();document.querySelectorAll('[data-lay]').forEach(x=>{x.classList.toggle('on',x===el);x.setAttribute('aria-pressed',x===el)});return}
   if((el=g('[data-fpo]'))){const k=el.dataset.fpo;S.fopen=S.fopen===k?'':k;renderFilters();if(S.fopen==='search')setTimeout(()=>$('#q').focus(),30);return}

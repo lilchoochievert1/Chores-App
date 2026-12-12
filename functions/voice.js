@@ -48,19 +48,19 @@ exports.voice = onCall({ secrets: [apiKey], maxInstances: 2, timeoutSeconds: 60 
     },
   };
 
-  const system = `You turn one spoken sentence into a chore for a household to-do app. The sentence comes from speech recognition, so names may be misspelled.
-Today is ${clip(d.today, 10)} (${clip(d.weekday, 10)}). The speaker is ${clip(d.me, 40) || 'unknown'}.
+  const system = `You turn one spoken sentence into a chore for a household to-do app. The sentence comes from speech recognition, so names are often misspelled: always use the spelling from the lists and the household note below, even if the sentence has a sound-alike.
+Today is ${clip(d.today, 10)} (${clip(d.weekday, 10)}) and the time is ${clip(d.now, 5)}. The speaker is ${clip(d.me, 40) || 'unknown'}.
 People: ${people.join(', ')}.
 Shared categories: ${categories.join(', ') || 'none'}.
 Speaker's private categories: ${personal.join(', ') || 'none'}.
 About the household: ${note || 'nothing noted'}
 
 Fields:
-- title: short action, without the who, when, or how often.
+- title: short action, without the who, when, or how often, and without request words such as "can you", "remind me to" or "add a task to".
 - who: people named; "I"/"me" is the speaker; "we"/"us" is everyone. Empty if nobody is mentioned.
 - mode: "each" only if every person must do it separately, otherwise "any".
 - due: YYYY-MM-DD, or "" if no date is implied. A repeating chore with no date starts today.
-- time: "HH:MM" (24-hour) for a clock time, or a comma list from morning,afternoon,evening,night, or "".
+- time: "HH:MM" (24-hour) for a clock time or a relative one such as "in 20 minutes" (add it to the current time, and move due to the next day if it passes midnight), or a comma list from morning,afternoon,evening,night, or "".
 - repeat: "", daily, weekdays, weekends, weekly, biweekly, monthly, quarterly, yearly, "every:N:d|w|m", or "days:" followed by weekday numbers with 0=Sunday (e.g. days:1,4).
 - category: the best fit from the lists, or "" if none fits.
 - priority: 1 low, 2 normal, 3 high, 4 urgent, 0 if not indicated.

@@ -78,7 +78,7 @@ exports.dailyChoreDigest = onSchedule({ schedule: 'every day 08:30', timeZone: '
   }
 });
 
-// Reminders before timed chores (runs every 5 minutes, America/Los_Angeles wall clock).
+// Reminders before timed chores (runs every minute, America/Los_Angeles wall clock).
 // Exact times use t.time ("HH:MM"); Morning/Afternoon/Evening/Night use fixed clock times.
 // t.remind = minutes before (default 15, -1 = off). t.remSent records what was already sent.
 const TZ = 'America/Los_Angeles';
@@ -94,7 +94,7 @@ const ymdOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 const when = (mins) => mins <= 0 ? 'now' : mins < 60 ? `in ${mins} min` : mins < 1440 ? `in ${Math.round(mins / 60)} hr` : 'tomorrow';
 const clock = (hm) => { const [h, m] = hm.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
 
-exports.choreReminders = onSchedule({ schedule: 'every 5 minutes', timeZone: TZ }, async () => {
+exports.choreReminders = onSchedule({ schedule: 'every 1 minutes', timeZone: TZ }, async () => {
   const now = nowNaive();
   const LATE = 30 * 60e3; // still send if a run was missed, up to 30 min late
   const soon = (c) => c.where('due', '>=', ymdOf(now)).where('due', '<=', ymdOf(now + 2 * 864e5));

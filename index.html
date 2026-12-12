@@ -447,7 +447,7 @@ $('#addForm').addEventListener('submit',e=>{e.preventDefault();const inp=$('#add
   const dw=defaultWho();const who=p.assignees.length?p.assignees:(d.assignee!==null?d.assignee:(dw?[dw]:[]));
   const priv=p.projectId?!!proj(p.projectId)?.priv:draftPriv();
   const dp=proj(d.projectId),pid=p.projectId||(dp&&!!dp.priv===priv?d.projectId:'')||defaultProj(priv);
-  const t={id:uid(),title:p.title,notes:'',projectId:pid,...asg(priv?[]:who),...(priv?{priv:true}:{}),createdBy:S.me,stage:'todo',due:p.due||d.due||'',time:d.time||'',repeat:d.repeat||'',...(d.mode?{mode:d.mode}:{}),votes:{[S.me]:p.pr||d.pr||2},sortOrder:Date.now(),createdAt:Date.now(),completedAt:null};
+  const t={id:uid(),title:p.title,notes:'',projectId:pid,...asg(priv?[]:who),...(priv?{priv:true}:{}),createdBy:S.me,stage:'todo',due:p.due||d.due||'',time:d.time||'',repeat:d.repeat||'',...(d.mode?{mode:d.mode}:{}),...(typeof d.remind==='number'?{remind:d.remind}:{}),votes:{[S.me]:p.pr||d.pr||2},sortOrder:Date.now(),createdAt:Date.now(),completedAt:null};
   if(t.repeat)t.seriesId=t.id;
   create(t);inp.value='';S.draft={...freshDraft(),priv:S.draft.priv};if(S.layout==='fab'&&matchMedia('(max-width:600px)').matches){document.body.classList.remove('add-open');S.qOpen=false;inp.blur()}renderQuick();toast('Added “'+t.title+'”'+(t.due?' · '+dueLabel(t):''));});
 function renderQuick(){const d=S.draft,td=today(),on=b=>b?'on':'';
@@ -474,22 +474,36 @@ document.addEventListener('change',e=>{if(e.target.id==='qDate'){S.draft.due=e.t
 /* voice */
 {const mic=$('#mic'),hint=$('#vhint'),inp=$('#addIn');const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,stop=()=>{};
  const say=m=>{hint.textContent=m;hint.hidden=!m};
- const snd=w=>w.toLowerCase().replace(/ph/g,'f').replace(/(.)\1+/g,'$1');
- const fixNames=t=>t.replace(/\p{L}+/gu,w=>peopleL().find(p=>snd(p.name)===snd(w))?.name||w);
+ // Household names (people, category words, capitalised words in the note) win over sound-alikes: Sophia→Sofia, Johnny→Joni.
+ let note='';const loadNote=()=>window.__fb?.voice?.({op:'getNote'}).then(r=>{note=r.note||''}).catch(()=>{});
+ const snd=w=>w.toLowerCase().replace(/ph/g,'f').replace(/(?<=[aeiou])h/g,'').replace(/(ie|ey|y)$/,'i').replace(/(.)\1+/g,'$1');
+ const fixNames=t=>{const vocab=[...peopleL().map(p=>p.name),...[note,...[...S.projects.values()].map(p=>p.name)].join(' ').match(/\b\p{Lu}\p{Ll}{2,}/gu)||[]];
+  return t.replace(/\p{L}{3,}/gu,w=>vocab.some(v=>v.toLowerCase()===w.toLowerCase())?w:vocab.find(v=>snd(v)===snd(w))||w)};
+ // "in 20 minutes" is worked out here, from the phone's clock.
+ const NUM={a:1,an:1,one:1,two:2,three:3,four:4,five:5,ten:10,fifteen:15,twenty:20,thirty:30,'forty five':45,'forty-five':45};
+ const REL=/\bin (half an hour|(\d+|an?|one|two|three|four|five|ten|fifteen|twenty|thirty|forty[- ]five) ?(minutes?|mins?|m|hours?|hrs?|h))\b/i;
+ const relative=t=>{const m=t.match(REL);if(!m)return null;
+  const mins=m[2]===undefined?30:(NUM[m[2].toLowerCase()]||+m[2])*(m[3][0].toLowerCase()==='h'?60:1);
+  const d=new Date(Date.now()+mins*6e4);return{due:ymd(d),time:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}};
+ // Drop "can you remind me to…" and the like from titles.
+ const tidy=t=>{const x=t.replace(new RegExp(REL.source,'ig'),' ')
+   .replace(/\b(?:(?:can|could|will|would) you )?(?:please )?(?:remind (?:me|us)|set (?:me )?(?:a )?reminder|add (?:a )?(?:chore|task|to-?do|reminder))(?: (?:to|for|that))?\b/ig,' ')
+   .replace(/\s+/g,' ').trim().replace(/^(?:(?:hey|ok|okay|so|um)[, ]+)*(?:(?:can|could|will|would) you )?(?:please )?(?:(?:i|we) (?:need|have) to )?/i,'').trim();
+  return x?x[0].toUpperCase()+x.slice(1):t};
  const fill=async text=>{
   text=fixNames(text);
   if(!window.__fb?.voice)return say('Voice didn’t load. Close the app and open it again.');
   mic.disabled=true;say('Reading “'+text+'”…');
   try{const ppl=peopleL(),cats=[...S.projects.values()].filter(p=>!p.archived);
-   const {chore:c}=await window.__fb.voice({text,today:today(),weekday:pd(today()).toLocaleDateString('en-US',{weekday:'long'}),me:person(S.me)?.name||'',
+   const {chore:c}=await window.__fb.voice({text,today:today(),now:new Date().toTimeString().slice(0,5),weekday:pd(today()).toLocaleDateString('en-US',{weekday:'long'}),me:person(S.me)?.name||'',
     people:ppl.map(p=>p.name),categories:cats.filter(p=>!p.priv).map(p=>p.name),personalCategories:cats.filter(p=>p.priv).map(p=>p.name)});
-   const who=ppl.filter(p=>c.who.includes(p.name)).map(p=>p.id);
+   const who=ppl.filter(p=>c.who.includes(p.name)).map(p=>p.id);const rel=relative(text);
    const match=priv=>cats.find(p=>!!p.priv===priv&&p.name===c.category);
    const priv=!!myEmail()&&(c.personal||!!match(true)&&!match(false));
    if(S.pmode!=='mixed'){S.scope=priv?'mine':'home';LS.set('scope',S.scope)}
    const time=/^([01]?\d|2[0-3]):[0-5]\d$/.test(c.time)?c.time.padStart(5,'0'):toggleSlot(c.time.split(',').filter(w=>TW[w]).join(','),'');
    const repeat=/^(daily|weekdays|weekends|weekly|biweekly|monthly|quarterly|yearly|every:\d{1,2}:[dwm]|days:[0-6](,[0-6])*)$/.test(c.repeat)?c.repeat:'';
-   S.draft={...freshDraft(),raw:fixNames(c.title.trim()),assignee:priv?[]:who,mode:who.length>1?c.mode:'',due:/^\d{4}-\d\d-\d\d$/.test(c.due)?c.due:'',time,repeat,pr:c.priority,priv,projectId:match(priv)?.id||''};
+   S.draft={...freshDraft(),raw:tidy(fixNames(c.title.trim())),assignee:priv?[]:who,mode:who.length>1?c.mode:'',due:/^\d{4}-\d\d-\d\d$/.test(c.due)?c.due:'',time,...rel,...(rel?{remind:0}:{}),repeat,pr:c.priority,priv,projectId:match(priv)?.id||''};
    inp.value=S.draft.raw;S.qOpen=true;S.drawer=true;render();
    say((who.length>1?(c.mode==='each'?'Each person checks it off. ':'Either of you can check it off. '):'')+'Check the details, then tap '+(S.layout==='fab'&&matchMedia('(max-width:600px)').matches?'Save':'Add')+'.');
   }catch(e){say(e&&e.message||'Voice didn’t work. Try again.')}
@@ -513,7 +527,8 @@ document.addEventListener('change',e=>{if(e.target.id==='qDate'){S.draft.due=e.t
   const cat=[...S.projects.values()].filter(p=>!p.archived&&(myEmail()||!p.priv)).find(p=>p.name.toLowerCase().split(/\s+/).some(w=>w.length>2&&t.includes(' '+w+' ')));
   d.priv=!!(cat?.priv||has(/ (personal|private) /));d.projectId=cat?.id||'';
   if(S.pmode!=='mixed')S.scope=d.priv?'mine':'home';
-  S.draft=d;inp.value=heard;S.qOpen=true;S.drawer=true;render()};
+  const rel=relative(heard);if(rel)Object.assign(d,rel,{remind:0});
+  S.draft=d;inp.value=tidy(heard);S.qOpen=true;S.drawer=true;render()};
  const listen=()=>{
   if(!SR){inp.focus();return say('Use your keyboard’s microphone: say what, who, when, how often. Then tap 🎤.')}
   let heard='',base='',quiet,want=true,failed=false;
@@ -529,7 +544,7 @@ document.addEventListener('change',e=>{if(e.target.id==='qDate'){S.draft.due=e.t
    // Phones end a session at every pause, so start another one until you say you're done.
    rec.onend=()=>{if(want){base=heard;try{session();return}catch(_){}}finish()};
    rec.start()};
-  mic.classList.add('on');mic.textContent='✓';say('Listening… say what, who, when, how often, then tap ✓.');arm();session()};
+  loadNote();mic.classList.add('on');mic.textContent='✓';say('Listening… say what, who, when, how often, then tap ✓.');arm();session()};
  mic.addEventListener('click',()=>{
   if(!S.db)return;
   if(rec){stop();return}

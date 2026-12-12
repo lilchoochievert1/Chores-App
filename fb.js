@@ -52,7 +52,7 @@ async function start() {
     collection: (name) => ({
       onSnapshot: (next, err) => F.onSnapshot(F.collection(fs, name), { includeMetadataChanges: false },
         s => next(wrap(s)),
-        e => { if (e.code === 'permission-denied' && auth.currentUser) denied(auth.currentUser); err && err(e); })
+        e => { if (e.code === 'permission-denied' && auth.currentUser && !name.startsWith('private/')) denied(auth.currentUser); err && err(e); })
     }),
     doc: (path) => {
       const r = F.doc(fs, path);
@@ -92,6 +92,8 @@ async function start() {
       if (!obj || obj.app !== 'home-chores') throw new Error('That file isn’t a Home chores export.');
       const ops = [];
       for (const col of ['people', 'projects', 'tasks']) for (const [id, d] of Object.entries(obj[col] || {})) ops.push([col + '/' + id, clean(d)]);
+      const me = auth.currentUser.email;
+      for (const [key, col] of [['myProjects', 'projects'], ['myTasks', 'tasks']]) for (const [id, d] of Object.entries(obj[key] || {})) ops.push([`private/${me}/${col}/${id}`, clean(d)]);
       for (let i = 0; i < ops.length; i += 400) {
         const b = F.writeBatch(fs);
         for (const [p, d] of ops.slice(i, i + 400)) b.set(F.doc(fs, p), d);

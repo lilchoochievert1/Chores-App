@@ -17,5 +17,10 @@ service cloud.firestore {
     match /projects/{id} { allow read, write: if household(); }
     match /tasks/{id}    { allow read, write: if household(); }
     match /devices/{id}  { allow read, write: if household(); }
+
+    // Personal to-dos: only the account named in the path can read or write them.
+    match /private/{email}/{col}/{id} {
+      allow read, write: if household() && request.auth.token.email == email;
+    }
   }
 }

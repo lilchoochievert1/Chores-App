@@ -386,7 +386,12 @@ const cmp=(a,b)=>{const dn=(a.stage==='done')-(b.stage==='done');if(dn)return dn
 const q=new Map();
 function chain(key,fn){const p=(q.get(key)||Promise.resolve()).then(fn).catch(e=>toast('Couldn’t save: '+(e&&e.message||'try again')));q.set(key,p);return p}
 function save(id,patch){const t=S.tasks.get(id);if(!t||!S.db)return;S.tasks.set(id,{...t,...patch});render();const path=pathOf('tasks',t);chain(id,()=>S.db.doc(path).update(patch))}
-function create(t){if(!S.db)return toast('Not connected to storage');if(t.time&&typeof t.remind!=='number')t={...t,remind:remDef()};const {id,priv,...rest}=t;S.tasks.set(id,t);render();const path=pathOf('tasks',t);chain(id,()=>S.db.doc(path).set(rest))}
+// Categories and assignees differ between Home and Personal, so they reset on a move.
+function moveTask(id){const old=S.tasks.get(id);if(!old||!S.db)return;const to=!old.priv;
+  const next={...old,priv:to,projectId:'',...asg(to||!S.me?[]:[S.me]),doneBy:[],remSent:old.remSent||[]};
+  const {id:_,priv,...data}=next;const from=pathOf('tasks',old),dest=pathOf('tasks',next);
+  S.tasks.set(id,next);closeSheet();render();chain(id,()=>S.db.move(from,dest,data));toast('Moved to '+(to?'Personal':'Home'))}
+function create(t){if(!S.db)return toast('Not connected to storage');if(t.time&&!t.due)t={...t,due:today()};if(t.time&&typeof t.remind!=='number')t={...t,remind:remDef()};const {id,priv,...rest}=t;S.tasks.set(id,t);render();const path=pathOf('tasks',t);chain(id,()=>S.db.doc(path).set(rest))}
 function nextDue(d,r){const x=pd(d);const add=(n,u)=>{if(u==='d')x.setDate(x.getDate()+n);else if(u==='w')x.setDate(x.getDate()+7*n);else x.setMonth(x.getMonth()+n)};
   const nextIn=ds=>{do x.setDate(x.getDate()+1);while(!ds.includes(x.getDay()))};
   if(r==='daily')add(1,'d');else if(r==='weekdays')nextIn([1,2,3,4,5]);else if(r==='weekends')nextIn([0,6]);else if(r==='weekly')add(1,'w');else if(r==='biweekly')add(2,'w');
@@ -419,7 +424,8 @@ function dateWord(w){w=w.toLowerCase().replace(/[.,]$/,'');const td=today();
   return''}
 function parseAdd(str){
   const w=str.trim().split(/\s+/);const r={assignees:[],projectId:'',pr:0,due:''};const keep=[];
-  if(w.length>1){const d=dateWord(w.at(-1));if(d){r.due=d;w.pop()}}
+  if(w.length>2&&/^next$/i.test(w.at(-2))&&/^week[.,]?$/i.test(w.at(-1))){r.due=datePresets()[4][0];w.splice(-2)}
+  else if(w.length>1){const d=dateWord(w.at(-1));if(d){r.due=d;w.pop()}}
   for(const x of w){let m;
     if((m=x.match(/^@(.+)/))){const p=peopleL().find(p=>p.name.toLowerCase().replace(/\s+/g,'').startsWith(m[1].toLowerCase()));if(p){if(!r.assignees.includes(p.id))r.assignees.push(p.id);continue}}
     if((m=x.match(/^#(.+)/))){const k=m[1].toLowerCase();const p=projL().find(p=>p.name.toLowerCase().replace(/\s+/g,'').startsWith(k));if(p){r.projectId=p.id;continue}}
@@ -431,6 +437,7 @@ function applyLayout(){const b=document.body;b.classList.remove('lay-bottom','la
 S.cal=LS.get('cal','month');
 const freshDraft=()=>({assignee:null,due:'',projectId:'',pr:0,time:'',repeat:''});
 S.draft=freshDraft();S.drawer=LS.get('drawer',false);
+const datePresets=()=>{const td=today(),g=pd(td).getDay();return[['','No date'],[td,'Today'],[addDays(td,1),'Tomorrow'],[addDays(td,g===0||g===6?0:6-g),'This weekend'],[addDays(td,(8-g)%7||7),'Next week']]};
 function defaultWho(){const one=S.who.size===1?[...S.who][0]:'';return one==='me'?S.me:one==='none'?'':one}
 const draftPriv=()=>!!myEmail()&&(S.pmode==='mixed'?!!S.draft.priv:S.scope==='mine');
 function defaultProj(priv){const l=projL().filter(p=>!!p.priv===!!priv),gen=l.find(x=>x.name.toLowerCase()==='general');return (S.proj.size===1&&l.some(p=>S.proj.has(p.id))?[...S.proj][0]:'')||gen?.id||''}
@@ -446,8 +453,7 @@ $('#addForm').addEventListener('submit',e=>{e.preventDefault();const inp=$('#add
 function renderQuick(){const d=S.draft,td=today(),on=b=>b?'on':'';
   const show=S.qOpen||S.drawer&&S.qOpen||!!$('#addIn').value||!!d.due&&S.qOpen;$('#hint').hidden=!show;if(!show){$('#qk').innerHTML='';return}
   const dw=defaultWho();const who=d.assignee===null?(dw?[dw]:[]):d.assignee;
-  const g=pd(td).getDay(),wk=addDays(td,g===0||g===6?0:6-g);
-  const pre=[['','No date'],[td,'Today'],[addDays(td,1),'Tomorrow'],[wk,'This weekend']];
+  const pre=datePresets();
   const custom=d.due&&!pre.some(x=>x[0]===d.due);
   const chip=(k,v,label,c,isOn,cat)=>`<button type="button" class="cq ${on(isOn)}${cat?' cat':''}"${cat?` style="--c:${esc(c)}"`:''} data-qa="${k}" data-qv="${esc(v)}" aria-pressed="${isOn}">${c&&!cat?`<i style="--c:${esc(c)}"></i>`:''}${esc(label)}</button>`;
   const dpv=draftPriv();const meChip=S.pmode==='mixed'&&myEmail()?chip('priv','1','🔒 Just me','',dpv):'';
@@ -494,6 +500,7 @@ document.addEventListener('change',e=>{if(e.target.id==='qDate'){S.draft.due=e.t
   d.assignee=who;
   const day=t.match(/ (today|tonight|tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|saturday) /);
   if(day)d.due=day[1]==='tonight'?today():dateWord(day[1])||'';
+  else if(has(/ next week /))d.due=datePresets()[4][0];else if(has(/ this weekend /))d.due=datePresets()[3][0];
   const clock=t.match(/ at (\d{1,2})(?::(\d\d))? ?(a ?m|p ?m)? /);
   if(clock){let h=+clock[1]%24;const ap=(clock[3]||'')[0];if(ap==='p'&&h<12)h+=12;if(ap==='a'&&h===12)h=0;d.time=String(h).padStart(2,'0')+':'+(clock[2]||'00')}
   else d.time=Object.keys(TW).filter(w=>t.includes(' '+w+' ')||w==='night'&&has(/ tonight /)).join(',');
@@ -664,9 +671,10 @@ function openTask(id){const t=S.tasks.get(id);if(!t)return;sheetId=id;
   <label class="f"><span>Title</span><input id="fTitle" value="${esc(t.title)}"></label>
   <div class="f"><span>Stage</span><div class="seg" id="fStage">${STAGES.map(([k,n])=>`<button type="button" data-st="${k}" style="--c:${STC[k]}" class="${(t.stage||'todo')===k?'on':''}">${n}</button>`).join('')}</div></div>
   <label class="f" id="fWaitF" ${t.stage==='blocked'?'':'hidden'}><span>Waiting on</span><input id="fWait" value="${esc(t.waiting||'')}" placeholder="e.g. landlord, a part, payday"></label>
+  ${myEmail()?`<div class="f"><span>Where</span><div class="seg" id="fWhere"><button type="button" data-wh="home" class="${t.priv?'':'on'}">Home</button><button type="button" data-wh="mine" class="${t.priv?'on':''}">🔒 Personal</button></div></div>`:''}
   <div class="f" ${t.priv?'hidden':''}><span>Assigned to</span><div class="seg pk" id="fWho">${[...ppl.map(p=>[p.id,p.name,p.color]),['','Unassigned','#9a958a']].map(([v,n,c])=>{const on=v?whoL(t).includes(v):!whoL(t).length;return `<button type="button" data-pv="${esc(v)}" style="--c:${esc(c)}" class="${on?'on':''}" aria-pressed="${on}"><i></i>${esc(n)}</button>`}).join('')}</div><div class="seg" id="fMode" style="margin-top:6px" ${whoL(t).length>1?'':'hidden'}><button type="button" data-md="any" class="${t.mode==='any'?'on':''}">Either</button><button type="button" data-md="each" class="${t.mode!=='any'?'on':''}">Both</button></div><div class="meta" style="margin-top:4px" id="fModeH">${whoL(t).length<2?'Pick more than one person to share a chore.':t.mode==='any'?'Anyone listed can check it off once for everyone.':'Each person checks it off separately, like a monthly settle-up.'}</div></div>
   <div class="f"><span>Category</span>${pickHTML('fProj',[...projs.map(p=>[p.id,catName(p),p.color]),['','No category','#9a958a']],proj(t.projectId)?t.projectId:'')}<button type="button" class="nb" data-newcat="task:${esc(id)}" style="justify-self:start;border-style:dashed">+ New category</button></div>
-  <label class="f"><span>Due date</span><input type="date" id="fDue" value="${esc(t.due||'')}"></label>
+  <div class="f"><span>Due date</span><div class="seg" id="fDueQ">${datePresets().map(([v,n])=>`<button type="button" data-due="${v}" class="${(t.due||'')===v?'on':''}">${n}</button>`).join('')}</div><input type="date" id="fDue" value="${esc(t.due||'')}" aria-label="Or pick a specific date"></div>
   <div class="f"><span>Time</span><div class="seg" id="fTm">${[['','Any time'],['morning','Morning'],['afternoon','Afternoon'],['evening','Evening'],['night','Night'],['exact','Exact time']].map(([k,n])=>`<button type="button" data-tm="${k}" class="${(k==='exact'?exact:k===''?!tm:!exact&&tm.split(',').includes(k))?'on':''}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Pick more than one for things like morning and night meds. Each time gets its own check-off.</div>
     <input type="time" id="fTime" value="${exact?esc(tm):''}" ${exact?'':'hidden'} style="margin-top:6px" aria-label="Exact time">
     <div id="fRemF" style="margin-top:8px" ${tm?'':'hidden'}><div class="meta" style="margin-bottom:4px">Reminder</div><div class="seg" id="fRem">${REM.map(([m,n])=>`<button type="button" data-rm="${m}" class="${remOf(t)===m?'on':''}">${n}</button>`).join('')}</div></div></div>
@@ -681,6 +689,7 @@ function openTask(id){const t=S.tasks.get(id);if(!t)return;sheetId=id;
   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="meta">Added by ${esc(person(t.createdBy)?.name||'someone')}</span><div style="display:flex;gap:8px">${t.due?`<button type="button" class="pill" id="fCal">Add to calendar</button>`:''}<button class="del" id="fDel">Delete</button></div></div>`;
   avgLine(t);ov.hidden=false;
   const bind=(sel,ev,fn)=>sh.querySelector(sel).addEventListener(ev,fn);
+  sh.querySelector('#fWhere')?.addEventListener('click',e=>{const b=e.target.closest('[data-wh]');if(b&&(b.dataset.wh==='mine')!==!!S.tasks.get(id).priv)moveTask(id)});
   const onPick=(sel,fn)=>bind(sel,'click',e=>{const b=e.target.closest('button');if(!b)return;b.parentElement.querySelectorAll('button').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)});fn(b)});
   let tmr;const txt=(k,el)=>{clearTimeout(tmr);tmr=setTimeout(()=>save(id,{[k]:el.value.trim()}),500)};
   bind('#fTitle','input',e=>{if(e.target.value.trim())txt('title',e.target)});
@@ -692,13 +701,18 @@ function openTask(id){const t=S.tasks.get(id);if(!t)return;sheetId=id;
   onPick('#fMode',b=>{save(id,{mode:b.dataset.md,doneBy:[]});modeHint()});
   onPick('#fRem',b=>save(id,{remind:+b.dataset.rm,remSent:[]}));
   onPick('#fProj',b=>save(id,{projectId:b.dataset.pv}));
-  bind('#fDue','change',e=>save(id,{due:e.target.value,remSent:[]}));
+  const showDue=v=>{sh.querySelector('#fDue').value=v;sh.querySelectorAll('#fDueQ button').forEach(x=>x.classList.toggle('on',x.dataset.due===v))};
+  const setDue=v=>{save(id,{due:v,remSent:[]});showDue(v)};
+  bind('#fDue','change',e=>setDue(e.target.value));
+  bind('#fDueQ','click',e=>{const b=e.target.closest('[data-due]');if(b)setDue(b.dataset.due)});
+  // A time needs a date, or its reminder can never fire.
+  const needDue=()=>{if(!S.tasks.get(id).due){showDue(today());return{due:today()}}return{}};
   const ti=sh.querySelector('#fTime');
   bind('#fTm','click',e=>{const b=e.target.closest('[data-tm]');if(!b)return;const k=b.dataset.tm;const cur=S.tasks.get(id).time||'';let v;
     if(k==='exact'){ti.hidden=false;ti.focus();v=ti.value||cur}else if(!k){v=''}else{v=toggleSlot(/^\d/.test(cur)?'':cur,k)}
-    if(k!=='exact')ti.hidden=true;save(id,{time:v,slotsDone:[],remSent:[],...(v&&typeof S.tasks.get(id).remind!=='number'?{remind:remDef()}:{})});sh.querySelector('#fRemF').hidden=!v&&k!=='exact';
+    if(k!=='exact')ti.hidden=true;save(id,{time:v,slotsDone:[],remSent:[],...(v?needDue():{}),...(v&&typeof S.tasks.get(id).remind!=='number'?{remind:remDef()}:{})});sh.querySelector('#fRemF').hidden=!v&&k!=='exact';
     sh.querySelectorAll('#fTm button').forEach(x=>{const m=x.dataset.tm;x.classList.toggle('on',m==='exact'?k==='exact':m===''?!v:k!=='exact'&&v.split(',').includes(m))})});
-  bind('#fTime','change',e=>{if(e.target.value)save(id,{time:e.target.value,remSent:[],...(typeof S.tasks.get(id).remind!=='number'?{remind:remDef()}:{})})});
+  bind('#fTime','change',e=>{if(e.target.value)save(id,{time:e.target.value,remSent:[],...needDue(),...(typeof S.tasks.get(id).remind!=='number'?{remind:remDef()}:{})})});
   const ser=()=>S.tasks.get(id).seriesId||id;
   const cus=sh.querySelector('#fCus');
   const writeCus=()=>{const ds=[...sh.querySelectorAll('#fDays button.on')].map(b=>b.dataset.dw);
@@ -712,7 +726,8 @@ function openTask(id){const t=S.tasks.get(id);if(!t)return;sheetId=id;
     b.parentElement.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));avgLine(S.tasks.get(id))}));
   const fCal=sh.querySelector('#fCal');if(fCal)fCal.addEventListener('click',()=>exportICS(S.tasks.get(id)));
   bind('#fDel','click',e=>{const b=e.target;if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Tap again to delete';setTimeout(()=>{b.classList.remove('arm');b.textContent='Delete'},3000);return}
-    const path=pathOf('tasks',S.tasks.get(id));S.tasks.delete(id);closeSheet();render();chain(id,()=>S.db.doc(path).delete());toast('Chore deleted')});
+    const old=S.tasks.get(id),path=pathOf('tasks',old);S.tasks.delete(id);closeSheet();render();chain(id,()=>S.db.doc(path).delete());
+    toast('Chore deleted',()=>{const {id:_,priv,...rest}=old;S.tasks.set(id,old);render();chain(id,()=>S.db.doc(path).set(rest))})});
 }
 function exportICS(t){if(!t||!t.due)return;const d=t.due.replace(/-/g,'');const exact=/^\d\d?:\d\d$/.test(t.time||'');
   const [hh,mm]=exact?t.time.split(':').map(n=>n.padStart(2,'0')):['09','00'];

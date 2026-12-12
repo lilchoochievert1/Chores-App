@@ -54,6 +54,8 @@ async function start() {
         s => next(wrap(s)),
         e => { if (e.code === 'permission-denied' && auth.currentUser && !name.startsWith('private/')) denied(auth.currentUser); err && err(e); })
     }),
+    // Move a document in one atomic write, so it can't be lost or doubled halfway.
+    move: (from, to, data) => { const b = F.writeBatch(fs); b.set(F.doc(fs, to), data); b.delete(F.doc(fs, from)); return b.commit(); },
     doc: (path) => {
       const r = F.doc(fs, path);
       return { set: d => F.setDoc(r, d), update: d => F.updateDoc(r, d), delete: () => F.deleteDoc(r) };

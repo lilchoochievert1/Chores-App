@@ -97,24 +97,29 @@ const clock = (hm) => { const [h, m] = hm.split(':').map(Number); return `${h % 
 exports.choreReminders = onSchedule({ schedule: 'every 1 minutes', timeZone: TZ }, async () => {
   const now = nowNaive();
   const LATE = 30 * 60e3; // still send if a run was missed, up to 30 min late
-  const soon = (c) => c.where('due', '>=', ymdOf(now)).where('due', '<=', ymdOf(now + 2 * 864e5));
+  // From yesterday, so a late-night chore can still raise its "not done" alert after midnight.
+  const soon = (c) => c.where('due', '>=', ymdOf(now - 864e5)).where('due', '<=', ymdOf(now + 2 * 864e5));
   const [taskSnap, own] = await Promise.all([soon(db.collection('tasks')).get(), privateTasks(soon)]);
   const jobs = [];
   for (const { doc, owner } of [...taskSnap.docs.map((doc) => ({ doc })), ...own]) {
     const t = doc.data();
     if (t.stage === 'done' || !t.time) continue;
     const mins = typeof t.remind === 'number' ? t.remind : 15;
-    if (mins < 0) continue;
+    const nag = t.nag > 0 ? t.nag : 0; // minutes after the time to chase an unchecked chore
     const sent = new Set(t.remSent || []);
     const targets = /^\d\d?:\d\d$/.test(t.time)
       ? [[t.time.padStart(5, '0'), clock(t.time.padStart(5, '0'))]]
       : t.time.split(',').filter((s) => SLOT_TIME[s] && !(t.slotsDone || []).includes(s)).map((s) => [SLOT_TIME[s], SLOT_NAME[s]]);
     for (const [hm, label] of targets) {
-      const fire = naive(t.due, hm) - mins * 60e3;
-      const key = `${t.due}T${hm}|${mins}`;
-      if (fire > now || now - fire > LATE || sent.has(key)) continue;
-      sent.add(key);
-      jobs.push({ ref: doc.ref, t, owner, id: doc.id, key, body: `${label} · ${when(mins)}` });
+      const at = naive(t.due, hm);
+      const events = [];
+      if (mins >= 0) events.push({ fire: at - mins * 60e3, key: `${t.due}T${hm}|${mins}`, title: t.title || 'Chore reminder', body: `${label} · ${when(mins)}` });
+      if (nag) events.push({ fire: at + nag * 60e3, key: `${t.due}T${hm}|nag${nag}`, title: `Not done yet: ${t.title || 'a chore'}`, body: `Was due ${label.toLowerCase().replace(/ [ap]m$/, (x) => x.toUpperCase())}. Check it off once it’s done.` });
+      for (const e of events) {
+        if (e.fire > now || now - e.fire > LATE || sent.has(e.key)) continue;
+        sent.add(e.key);
+        jobs.push({ ref: doc.ref, t, owner, id: doc.id, ...e });
+      }
     }
   }
   if (!jobs.length) return;
@@ -126,8 +131,48 @@ exports.choreReminders = onSchedule({ schedule: 'every 1 minutes', timeZone: TZ 
     const to = j.owner ? devices.filter((d) => d.email === j.owner) : whoList(j.t).length ? devices.filter((d) => who.includes(d.personId)) : devices;
     const tokens = to.map((d) => d.token);
     await j.ref.update({ remSent: admin.firestore.FieldValue.arrayUnion(j.key) });
-    await sendToTokens(tokens, j.t.title || 'Chore reminder', j.body, 'remind-' + j.id + '-' + j.key);
+    await sendToTokens(tokens, j.title, j.body, 'remind-' + j.id + '-' + j.key);
   }
 });
 
 exports.voice = require('./voice').voice;
+
+// A timed repeating chore that was never checked off would stop its series (the next copy is only made
+// on check-off). Once the next date arrives, mark the old one missed and create the next.
+function nextDue(d, r) {
+  const x = new Date(d + 'T00:00:00Z');
+  const addDays = (n) => x.setUTCDate(x.getUTCDate() + n);
+  const addMonths = (n) => x.setUTCMonth(x.getUTCMonth() + n);
+  const nextIn = (days) => { do addDays(1); while (!days.includes(x.getUTCDay())); };
+  const fixed = { daily: () => addDays(1), weekdays: () => nextIn([1, 2, 3, 4, 5]), weekends: () => nextIn([0, 6]), weekly: () => addDays(7), biweekly: () => addDays(14), monthly: () => addMonths(1), quarterly: () => addMonths(3), yearly: () => addMonths(12) };
+  const list = r.startsWith('days:') ? r.slice(5).split(',').map(Number).filter((n) => n >= 0 && n < 7) : [];
+  if (fixed[r]) fixed[r]();
+  else if (r.startsWith('every:')) { const [, n, u] = r.split(':'); const k = Math.min(99, Math.max(1, +n || 1)); if (u === 'm') addMonths(k); else addDays(u === 'w' ? 7 * k : k); }
+  else if (list.length) nextIn(list);
+  else addDays(1);
+  return x.toISOString().slice(0, 10);
+}
+
+async function rollMissedIn(col, today) {
+  const all = (await col.get()).docs.map((doc) => ({ doc, t: doc.data() }));
+  for (const { doc, t } of all) {
+    if (t.stage === 'done' || !t.repeat || !t.time || !t.due || t.due >= today) continue;
+    let next = nextDue(t.due, t.repeat);
+    if (next > today) continue; // e.g. a weekly chore stays overdue until its next date
+    while (next < today) next = nextDue(next, t.repeat);
+    const series = t.seriesId || doc.id;
+    const hasOpen = all.some((o) => o.doc.id !== doc.id && o.t.seriesId === series && o.t.stage !== 'done');
+    if (!hasOpen) {
+      const copy = { ...t, stage: 'todo', due: next, seriesId: series, completedAt: null, createdAt: Date.now(), sortOrder: Date.now() };
+      for (const k of ['slotsDone', 'doneBy', 'completedBy', 'remSent', 'missed', 'waiting']) delete copy[k];
+      await col.doc(`${series}_${next}`).set(copy);
+    }
+    await doc.ref.update({ stage: 'done', missed: true, completedAt: Date.now(), completedBy: [] });
+  }
+}
+
+exports.rollMissedChores = onSchedule({ schedule: 'every day 00:05', timeZone: TZ }, async () => {
+  const today = ymdOf(nowNaive());
+  const owners = await db.collection('private').listDocuments();
+  for (const col of [db.collection('tasks'), ...owners.map((o) => o.collection('tasks'))]) await rollMissedIn(col, today);
+});

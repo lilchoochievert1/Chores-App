@@ -138,8 +138,8 @@ button{cursor:pointer}
 .sep{flex:none;width:1px;background:var(--line);margin:4px 2px}
 </style>
 <nav class="bar"><div class="bw">
-  <div class="brand"><span class="logo"><img src="icon.svg" alt="">Home chores</span><div class="scope" id="scopeW" role="group" aria-label="Household or personal" hidden></div></div>
-  <div class="fline"><div class="chips fpills" id="fpills" role="toolbar" aria-label="Filters"></div><span class="micons"><button type="button" class="mbtn" id="meBtn2" aria-label="Who are you?">?</button><button type="button" class="mbtn" id="setBtn2" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></span></div>
+  <div class="brand"><span class="logo"><img src="icon.svg" alt="">Home chores</span><div class="scope" id="scopeW" role="group" aria-label="Household or personal" hidden></div><span class="micons"><button type="button" class="mbtn" id="meBtn2" aria-label="Who are you?">?</button><button type="button" class="mbtn" id="setBtn2" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></span></div>
+  <div class="fline"><div class="chips fpills" id="fpills" role="toolbar" aria-label="Filters"></div></div>
   <div class="fpanel" id="fpanel" hidden>
     <div data-fp="who" hidden><div class="chips" id="who"></div></div>
     <div data-fp="cat" hidden><div class="chips" id="filt"></div></div>
@@ -257,10 +257,10 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
 .mbtn.me{background:var(--c);border-color:var(--c);color:#fff}
 .fab,.add-scrim,.addh,.add-save{display:none}
 .th h1 img{width:1.05em;height:1.05em;vertical-align:-.17em;margin-right:8px}
-.brand{display:flex;align-items:center;gap:8px}.brand .logo{display:none}
+.brand{display:flex;align-items:center;gap:8px}.brand .logo{display:none}.brand .micons{margin-left:auto}.scope:not([hidden])+.micons{margin-left:0}
 .scope{margin-left:auto;display:flex;gap:2px;background:var(--soft);border-radius:999px;padding:2px}.scope[hidden]{display:none}
 .scope button{border:0;background:transparent;color:var(--mut);font-weight:700;font-size:12px;border-radius:999px;padding:0 10px;min-height:28px}.scope button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
-@media(max-width:600px){.brand .logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:18px}.brand .logo img{width:28px;height:28px}}
+@media(max-width:600px){.brand .logo{display:flex;align-items:center;gap:6px;font-weight:800;font-size:16px;white-space:nowrap}.brand .logo img{width:26px;height:26px}.scope button{padding:0 8px}}
 @media(max-width:600px){
   .th h1{display:none}.th{margin-bottom:8px}
   .hero{flex-wrap:nowrap;gap:6px;margin-bottom:12px}.hero button{flex:1 1 0;display:flex;align-items:baseline;justify-content:center;gap:4px;padding:6px 4px!important;border-radius:12px}.hero .o b,.hero b{display:inline;font-size:18px}.hero span{font-size:12.5px!important}
@@ -274,7 +274,7 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
   body.lay-bottom .top .add{order:3}body.lay-bottom .top .vhint{order:2;margin:0 0 8px}body.lay-bottom .top .qk{order:1;margin:0 0 8px}body.lay-bottom .top .hint{order:2;margin:0 0 8px}
   body.lay-bottom .add input,body.lay-fab .add input{height:46px}body.lay-bottom .add button{height:46px}
   body.lay-bottom .sug{top:auto;bottom:52px}
-  body.lay-bottom main{padding-bottom:150px}body.lay-fab main{padding-bottom:140px}
+  body.lay-bottom main{padding-bottom:150px}body.lay-fab main{padding-bottom:210px}
   body.lay-fab .top{display:none}
   body.lay-fab.add-open .add-scrim{display:block;position:fixed;inset:0;background:#0007;z-index:35}
   body.lay-fab.add-open .top{position:fixed;left:10px;right:10px;bottom:max(12px,env(safe-area-inset-bottom));max-height:calc(100dvh - 24px);overflow-y:auto;z-index:36;display:flex;flex-direction:column;gap:8px;padding:14px 16px 16px;border:1px solid var(--line);border-radius:20px;box-shadow:0 12px 36px #0005}
@@ -288,6 +288,7 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
   body.lay-fab.add-open .add-save{display:block;order:4;width:100%;min-height:46px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:700;font-size:16px;margin-top:4px;flex:none}
   body.lay-fab.add-open .sug{top:calc(100% + 4px);bottom:auto}
   body.lay-fab .fab{display:grid;place-items:center;position:fixed;right:16px;bottom:72px;width:58px;height:58px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font-size:32px;line-height:1;font-weight:400;box-shadow:0 6px 18px #0004;z-index:28}
+  body.lay-fab .fab.micfab{bottom:142px;right:19px;width:52px;height:52px;font-size:22px;background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
   body.lay-fab.add-open .fab{display:none}
   body.lay-bottom .toast{bottom:150px}body.lay-fab .toast{bottom:140px}
 }
@@ -296,6 +297,7 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
 </style>
 <div class="ov" id="ov" hidden><div class="sh" id="sh" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
+<button type="button" class="fab micfab" id="micFab" aria-label="Add a chore by voice">🎤</button>
 <button type="button" class="fab" id="fab" aria-label="Add a chore">+</button>
 <div class="gate" id="gate" hidden></div>
 <style>
@@ -467,7 +469,7 @@ document.addEventListener('change',e=>{if(e.target.id==='qDate'){S.draft.due=e.t
 {const mic=$('#mic'),hint=$('#vhint'),inp=$('#addIn');const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
  const say=m=>{hint.textContent=m;hint.hidden=!m};
  const fill=async text=>{
-  if(!window.__fb?.voice)return say('Voice needs you to be signed in.');
+  if(!window.__fb?.voice)return say('Voice didn’t load. Close the app and open it again.');
   mic.disabled=true;say('Reading “'+text+'”…');
   try{const ppl=peopleL(),cats=[...S.projects.values()].filter(p=>!p.archived);
    const {chore:c}=await window.__fb.voice({text,today:today(),weekday:pd(today()).toLocaleDateString('en-US',{weekday:'long'}),me:person(S.me)?.name||'',
@@ -483,16 +485,43 @@ document.addEventListener('change',e=>{if(e.target.id==='qDate'){S.draft.due=e.t
    say((who.length>1?(c.mode==='each'?'Each person checks it off. ':'Either of you can check it off. '):'')+'Check the details, then tap '+(S.layout==='fab'&&matchMedia('(max-width:600px)').matches?'Save':'Add')+'.');
   }catch(e){say(e&&e.message||'Voice didn’t work. Try again.')}
   mic.disabled=false};
+ // Instant keyword matching while you talk; Claude does the careful pass when you stop.
+ const live=heard=>{
+  const t=' '+heard.toLowerCase().replace(/[’']s\b/g,'').replace(/[^a-z0-9: ]+/g,' ')+' ';const has=re=>re.test(t);
+  const ppl=peopleL(),d={...freshDraft()};
+  let who=ppl.filter(p=>t.includes(' '+p.name.toLowerCase()+' ')).map(p=>p.id);
+  if(has(/ (both|we|us) /))who=ppl.map(p=>p.id);else if(has(/ (me|i) /)&&S.me&&!who.includes(S.me))who.push(S.me);
+  d.assignee=who;
+  const day=t.match(/ (today|tonight|tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|saturday) /);
+  if(day)d.due=day[1]==='tonight'?today():dateWord(day[1])||'';
+  const clock=t.match(/ at (\d{1,2})(?::(\d\d))? ?(a ?m|p ?m)? /);
+  if(clock){let h=+clock[1]%24;const ap=(clock[3]||'')[0];if(ap==='p'&&h<12)h+=12;if(ap==='a'&&h===12)h=0;d.time=String(h).padStart(2,'0')+':'+(clock[2]||'00')}
+  else d.time=Object.keys(TW).filter(w=>t.includes(' '+w+' ')||w==='night'&&has(/ tonight /)).join(',');
+  const wd=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'].map((w,i)=>has(new RegExp(' (every|and) '+w+' | '+w+'s '))?i:-1).filter(i=>i>=0);
+  d.repeat=wd.length?'days:'+wd.join(','):has(/ weekdays /)?'weekdays':has(/ weekends /)?'weekends':has(/ (daily|every ?day|every (morning|afternoon|evening|night)) /)?'daily':has(/ every other week /)?'biweekly':has(/ (weekly|every week) /)?'weekly':has(/ (monthly|every month) /)?'monthly':'';
+  d.pr=has(/ urgent /)?4:has(/ high priority /)?3:has(/ low priority /)?1:0;
+  const cat=[...S.projects.values()].filter(p=>!p.archived&&(myEmail()||!p.priv)).find(p=>p.name.toLowerCase().split(/\s+/).some(w=>w.length>2&&t.includes(' '+w+' ')));
+  d.priv=!!(cat?.priv||has(/ (personal|private) /));d.projectId=cat?.id||'';
+  if(S.pmode!=='mixed')S.scope=d.priv?'mine':'home';
+  S.draft=d;inp.value=heard;S.qOpen=true;S.drawer=true;render()};
+ const listen=()=>{
+  if(!SR){inp.focus();return say('Use your keyboard’s microphone: say what, who, when, how often. Then tap 🎤.')}
+  let heard='',quiet;rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;rec.continuous=true;
+  // Keep listening through short pauses; stop after 2.5 seconds of silence.
+  const arm=ms=>{clearTimeout(quiet);quiet=setTimeout(()=>rec?.stop(),ms)};
+  rec.onresult=e=>{heard=[...e.results].map(r=>r[0].transcript).join(' ').trim();say('Listening… tap 🎤 when done.');live(heard);arm(2500)};
+  rec.onerror=e=>{if(e.error!=='no-speech'&&e.error!=='aborted'){heard='';inp.focus();say('Couldn’t listen. Use your keyboard’s microphone, then tap 🎤.')}};
+  rec.onend=()=>{clearTimeout(quiet);rec=null;mic.classList.remove('on');if(heard)fill(heard);else if(hint.textContent.startsWith('Listening'))say('Didn’t catch that. Tap 🎤 to try again.')};
+  mic.classList.add('on');say('Listening… say what, who, when, how often.');rec.start();arm(8000)};
  mic.addEventListener('click',()=>{
   if(!S.db)return;
   if(rec){rec.stop();return}
   const typed=inp.value.trim();if(typed&&typed!==S.draft.raw)return fill(typed);
-  if(!SR){inp.focus();return say('Use your keyboard’s microphone: say what, who, when, how often. Then tap 🎤.')}
-  let heard='';rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;
-  rec.onresult=e=>{heard=[...e.results].map(r=>r[0].transcript).join(' ');say('“'+heard+'”')};
-  rec.onerror=e=>{if(e.error!=='no-speech'&&e.error!=='aborted'){heard='';inp.focus();say('Couldn’t listen. Use your keyboard’s microphone, then tap 🎤.')}};
-  rec.onend=()=>{rec=null;mic.classList.remove('on');if(heard)fill(heard);else if(hint.textContent.startsWith('Listening'))say('Didn’t catch that. Tap 🎤 to try again.')};
-  mic.classList.add('on');say('Listening… say what, who, when, how often.');rec.start()});
+  listen()});
+ // Floating mic: open the add box and start listening in the same tap (browsers require the tap).
+ $('#micFab').addEventListener('click',()=>{
+  if(!S.db||rec)return;
+  inp.value='';S.draft=freshDraft();document.body.classList.add('add-open');S.qOpen=true;renderQuick();listen()});
  $('#addForm').addEventListener('submit',()=>say(''));$('#addClose').addEventListener('click',()=>{rec?.abort();say('')})}
 
 /* shortcut dropdown */
@@ -518,7 +547,7 @@ document.addEventListener('change',e=>{if(e.target.id==='qDate'){S.draft.due=e.t
 /* ---------- render ---------- */
 function view(){const h=location.hash.slice(1);return['today','list','calendar','board'].includes(h)?h:'today'}
 function renderScope(){const w=$('#scopeW');w.hidden=S.pmode==='mixed'||!myEmail();
-  w.innerHTML=[['home','Household'],['mine','Personal']].map(([k,n])=>`<button type="button" class="${S.scope===k?'on':''}" data-scope="${k}" aria-pressed="${S.scope===k}">${n}</button>`).join('')}
+  w.innerHTML=[['home','Home'],['mine','Personal']].map(([k,n])=>`<button type="button" class="${S.scope===k?'on':''}" data-scope="${k}" aria-pressed="${S.scope===k}">${n}</button>`).join('')}
 function render(){renderScope();renderTop();renderFilters();renderQuick();
   const v=view();document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   const m=$('#view');
@@ -812,7 +841,7 @@ function closeAdd(){if(S.qOpen){S.qOpen=false;renderQuick()}if(document.body.cla
 $('#addClose').addEventListener('click',closeAdd);
 $('#addScrim').addEventListener('click',closeAdd);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ov.hidden&&document.body.classList.contains('add-open'))closeAdd()});
-document.addEventListener('pointerdown',e=>{if(e.target.closest('.top')||e.target.closest('#ov')||e.target.closest('#fab')||$('#addIn').value)return;closeAdd()});
+document.addEventListener('pointerdown',e=>{if(e.target.closest('.top')||e.target.closest('#ov')||e.target.closest('.fab')||$('#addIn').value)return;closeAdd()});
 $('#fab').addEventListener('click',()=>{document.body.classList.add('add-open');S.qOpen=true;renderQuick();setTimeout(()=>$('#addIn').focus(),30)});
 $('#meBtn2').addEventListener('click',()=>openMe());$('#setBtn2').addEventListener('click',()=>{if(S.db)openSettings()});
 $('#q').addEventListener('input',e=>{S.q=e.target.value.trim().toLowerCase();render()});

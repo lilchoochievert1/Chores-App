@@ -7,12 +7,12 @@ const db = admin.firestore();
 
 const whoList = (t) => (Array.isArray(t?.assignees) && t.assignees.length ? t.assignees : (t?.assignee ? [t.assignee] : []));
 
-async function sendToTokens(tokens, title, body, tag) {
+async function sendToTokens(tokens, title, body, tag, extra = {}) {
   if (!tokens.length) return;
   const res = await admin.messaging().sendEachForMulticast({
     tokens,
     notification: { title, body },
-    data: { title, body, tag: tag || 'home-chores', url: './#today' }
+    data: { title, body, tag: tag || 'home-chores', url: './#today', ...extra }
   });
   const stale = [];
   res.responses.forEach((r, i) => {
@@ -43,38 +43,43 @@ exports.onTaskWritten = onDocumentWritten('tasks/{taskId}', async (event) => {
 
   const devSnap = await db.collection('devices').where('personId', 'in', added.slice(0, 30)).get();
   const tokens = devSnap.docs.map((d) => d.data().token).filter(Boolean);
-  await sendToTokens(tokens, 'New chore assigned', after.title || 'You have a new chore', 'assign-' + event.params.taskId);
+  await sendToTokens(tokens, 'New chore assigned', after.title || 'You have a new chore', 'assign-' + event.params.taskId, { url: `./#task=${event.params.taskId}` });
 });
 
-// Morning digest of chores due today or overdue (runs daily at 8:30 AM America/Los_Angeles).
-exports.dailyChoreDigest = onSchedule({ schedule: 'every day 08:30', timeZone: 'America/Los_Angeles' }, async () => {
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
-  const [devSnap, taskSnap] = await Promise.all([db.collection('devices').get(), db.collection('tasks').get()]);
+// Daily summary of chores due today or overdue, at each person's own time (people/{id}.digest, "HH:MM" or "off";
+// default 08:30 America/Los_Angeles). digestSent stops a second copy the same day.
+exports.dailyChoreDigest = onSchedule({ schedule: 'every 5 minutes', timeZone: 'America/Los_Angeles' }, async () => {
+  const now = nowNaive();
+  const today = ymdOf(now);
+  const [devSnap, peopleSnap] = await Promise.all([db.collection('devices').get(), db.collection('people').get()]);
   if (devSnap.empty) return;
 
+  const due = peopleSnap.docs.filter((d) => {
+    const { digest, digestSent } = d.data();
+    if (digest === 'off') return false;
+    const at = digest || '08:30';
+    const late = now - naive(today, at);
+    return late >= 0 && late <= 30 * 60e3 && digestSent !== `${today}T${at}`;
+  });
+  if (!due.length) return;
+
   const isOpen = (t) => t.stage !== 'done' && t.due && t.due <= today;
-  const open = taskSnap.docs.map((d) => d.data()).filter(isOpen);
+  const open = (await db.collection('tasks').get()).docs.map((d) => d.data()).filter(isOpen);
   const own = (await privateTasks()).map(({ doc, owner }) => ({ ...doc.data(), owner })).filter(isOpen);
-  if (!open.length && !own.length) return;
 
-  const byPerson = new Map();
-  for (const d of devSnap.docs) {
-    const { token, personId, email } = d.data();
-    if (!token) continue;
-    const key = JSON.stringify([personId || '', email || '']);
-    if (!byPerson.has(key)) byPerson.set(key, []);
-    byPerson.get(key).push(token);
-  }
-
-  for (const [key, tokens] of byPerson.entries()) {
-    const [pid, email] = JSON.parse(key);
-    const shared = pid ? open.filter((t) => whoList(t).includes(pid) || !whoList(t).length) : open;
-    const mine = [...shared, ...own.filter((t) => t.owner === email)];
-    if (!mine.length) continue;
-    const od = mine.filter((t) => t.due < today).length;
-    const td = mine.length - od;
-    const parts = [td ? `${td} due today` : '', od ? `${od} overdue` : ''].filter(Boolean);
-    await sendToTokens(tokens, 'Today’s chores', parts.join(' · ') + ` (${mine[0].title}${mine.length > 1 ? ` +${mine.length - 1} more` : ''})`, 'daily-digest');
+  for (const person of due) {
+    await person.ref.update({ digestSent: `${today}T${person.data().digest || '08:30'}` });
+    const devices = devSnap.docs.map((d) => d.data()).filter((d) => d.token && d.personId === person.id);
+    for (const email of new Set(devices.map((d) => d.email || ''))) {
+      const tokens = devices.filter((d) => (d.email || '') === email).map((d) => d.token);
+      const shared = open.filter((t) => whoList(t).includes(person.id) || !whoList(t).length);
+      const mine = [...shared, ...own.filter((t) => t.owner === email)];
+      if (!mine.length) continue;
+      const od = mine.filter((t) => t.due < today).length;
+      const td = mine.length - od;
+      const parts = [td ? `${td} due today` : '', od ? `${od} overdue` : ''].filter(Boolean);
+      await sendToTokens(tokens, 'Today’s chores', parts.join(' · ') + ` (${mine[0].title}${mine.length > 1 ? ` +${mine.length - 1} more` : ''})`, 'daily-digest');
+    }
   }
 });
 
@@ -85,11 +90,12 @@ const TZ = 'America/Los_Angeles';
 const SLOT_TIME = { morning: '08:00', afternoon: '13:00', evening: '18:00', night: '21:00' };
 const SLOT_NAME = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', night: 'Night' };
 const naive = (ymd, hm) => { const [y, m, d] = ymd.split('-').map(Number); const [h, mi] = hm.split(':').map(Number); return Date.UTC(y, m - 1, d, h, mi); };
-function nowNaive() {
+function toNaive(ms) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
-    .formatToParts(new Date()).map((x) => [x.type, x.value]));
+    .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
 }
+const nowNaive = () => toNaive(Date.now());
 const ymdOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 const when = (mins) => mins <= 0 ? 'now' : mins < 60 ? `in ${mins} min` : mins < 1440 ? `in ${Math.round(mins / 60)} hr` : 'tomorrow';
 const clock = (hm) => { const [h, m] = hm.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
@@ -107,18 +113,27 @@ exports.choreReminders = onSchedule({ schedule: 'every 1 minutes', timeZone: TZ 
     const mins = typeof t.remind === 'number' ? t.remind : 15;
     const nag = t.nag > 0 ? t.nag : 0; // minutes after the time to chase an unchecked chore
     const sent = new Set(t.remSent || []);
-    const targets = /^\d\d?:\d\d$/.test(t.time)
-      ? [[t.time.padStart(5, '0'), clock(t.time.padStart(5, '0'))]]
-      : t.time.split(',').filter((s) => SLOT_TIME[s] && !(t.slotsDone || []).includes(s)).map((s) => [SLOT_TIME[s], SLOT_NAME[s]]);
-    for (const [hm, label] of targets) {
+    const targets = t.time.split(',')
+      .filter((s) => (SLOT_TIME[s] || /^\d\d?:\d\d$/.test(s)) && !(t.slotsDone || []).includes(s))
+      .map((s) => SLOT_TIME[s] ? [SLOT_TIME[s], SLOT_NAME[s], s] : [s.padStart(5, '0'), clock(s.padStart(5, '0')), s]);
+    const snooze = t.snooze?.until ? { ...t.snooze, at: toNaive(t.snooze.until) } : null;
+    let snoozed = false;
+    for (const [hm, label, slot] of targets) {
       const at = naive(t.due, hm);
       const events = [];
       if (mins >= 0) events.push({ fire: at - mins * 60e3, key: `${t.due}T${hm}|${mins}`, title: t.title || 'Chore reminder', body: `${label} · ${when(mins)}` });
-      if (nag) events.push({ fire: at + nag * 60e3, key: `${t.due}T${hm}|nag${nag}`, title: `Not done yet: ${t.title || 'a chore'}`, body: `Was due ${label.toLowerCase().replace(/ [ap]m$/, (x) => x.toUpperCase())}. Check it off once it’s done.` });
+      const mine = snooze && (!snooze.slot || snooze.slot === slot);
+      if (mine && !snoozed) {
+        snoozed = true;
+        events.push({ fire: snooze.at, key: `snz${t.snooze.until}`, title: t.title || 'Chore reminder', body: `${label} · snoozed reminder` });
+      }
+      // A snooze pushes the "not done" alert back too.
+      const late = mine ? snooze.at + nag * 60e3 : 0;
+      if (nag) events.push({ fire: Math.max(at + nag * 60e3, late), key: `${t.due}T${hm}|nag${nag}${late > at + nag * 60e3 ? '|' + t.snooze.until : ''}`, title: `Not done yet: ${t.title || 'a chore'}`, body: `Was due ${label.toLowerCase().replace(/ [ap]m$/, (x) => x.toUpperCase())}. Check it off once it’s done.` });
       for (const e of events) {
         if (e.fire > now || now - e.fire > LATE || sent.has(e.key)) continue;
         sent.add(e.key);
-        jobs.push({ ref: doc.ref, t, owner, id: doc.id, ...e });
+        jobs.push({ ref: doc.ref, t, owner, id: doc.id, slot, ...e });
       }
     }
   }
@@ -131,7 +146,8 @@ exports.choreReminders = onSchedule({ schedule: 'every 1 minutes', timeZone: TZ 
     const to = j.owner ? devices.filter((d) => d.email === j.owner) : whoList(j.t).length ? devices.filter((d) => who.includes(d.personId)) : devices;
     const tokens = to.map((d) => d.token);
     await j.ref.update({ remSent: admin.firestore.FieldValue.arrayUnion(j.key) });
-    await sendToTokens(tokens, j.title, j.body, 'remind-' + j.id + '-' + j.key);
+    await sendToTokens(tokens, j.title, j.body, 'remind-' + j.id + '-' + j.key,
+      { taskId: j.id, url: `./#task=${j.id}&slot=${encodeURIComponent(j.slot)}` });
   }
 });
 
@@ -164,7 +180,7 @@ async function rollMissedIn(col, today) {
     const hasOpen = all.some((o) => o.doc.id !== doc.id && o.t.seriesId === series && o.t.stage !== 'done');
     if (!hasOpen) {
       const copy = { ...t, stage: 'todo', due: next, seriesId: series, completedAt: null, createdAt: Date.now(), sortOrder: Date.now() };
-      for (const k of ['slotsDone', 'doneBy', 'completedBy', 'remSent', 'missed', 'waiting']) delete copy[k];
+      for (const k of ['slotsDone', 'doneBy', 'completedBy', 'remSent', 'snooze', 'missed', 'waiting']) delete copy[k];
       await col.doc(`${series}_${next}`).set(copy);
     }
     await doc.ref.update({ stage: 'done', missed: true, completedAt: Date.now(), completedBy: [] });

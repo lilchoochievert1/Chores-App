@@ -1,5 +1,5 @@
 // Service Worker for Home chores: offline app-shell caching + Web Push notifications.
-const CACHE = 'chores-v2';
+const CACHE = 'chores-v3';
 const SHELL = [
   './',
   './index.html',
@@ -56,19 +56,22 @@ self.addEventListener('push', (e) => {
       icon: './icon-192.png',
       badge: './icon-192.png',
       tag: d.tag || 'home-chores',
-      data: { url }
+      data: { url },
+      // Shown on Android and desktop; iPhones ignore these, so tapping opens the same choices in the app.
+      actions: d.taskId ? [{ action: 'done', title: 'Done' }, { action: 'snooze', title: 'Snooze 1 hr' }] : []
     })
   );
 });
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const target = new URL(e.notification.data?.url || './#today', self.location.href).href;
+  let target = new URL(e.notification.data?.url || './#today', self.location.href).href;
+  if (e.action && target.includes('#task=')) target += `&do=${e.action}`;
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       for (const c of list) {
-        if (c.url.startsWith(self.location.origin) && 'focus' in c) {
-          c.navigate?.(target);
+        if (c.url.startsWith(self.registration.scope) && 'focus' in c) {
+          c.postMessage({ type: 'open', url: target });
           return c.focus();
         }
       }

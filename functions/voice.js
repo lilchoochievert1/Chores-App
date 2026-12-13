@@ -60,7 +60,7 @@ Fields:
 - who: people named; "I"/"me" is the speaker; "we"/"us" is everyone. Empty if nobody is mentioned.
 - mode: "each" only if every person must do it separately, otherwise "any".
 - due: YYYY-MM-DD, or "" if no date is implied. A repeating chore with no date starts today.
-- time: "HH:MM" (24-hour) for a clock time or a relative one such as "in 20 minutes" (add it to the current time, and move due to the next day if it passes midnight), or a comma list from morning,afternoon,evening,night, or "".
+- time: "HH:MM" (24-hour) for a clock time or a relative one such as "in 20 minutes" (add it to the current time, and move due to the next day if it passes midnight), or up to two clock times as "HH:MM,HH:MM" (e.g. "9am and 9pm" is "09:00,21:00"), or a comma list from morning,afternoon,evening,night, or "".
 - repeat: "", daily, weekdays, weekends, weekly, biweekly, monthly, quarterly, yearly, "every:N:d|w|m", or "days:" followed by weekday numbers with 0=Sunday (e.g. days:1,4).
 - category: the best fit from the lists, or "" if none fits.
 - priority: 1 low, 2 normal, 3 high, 4 urgent, 0 if not indicated.

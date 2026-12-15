@@ -41,9 +41,12 @@ exports.voice = onCall({ secrets: [apiKey], maxInstances: 2, timeoutSeconds: 60 
   const schema = {
     type: 'object',
     additionalProperties: false,
-    required: ['action', 'title', 'who', 'mode', 'due', 'time', 'repeat', 'category', 'priority', 'personal', 'steps', 'inOrder', 'groupTarget', 'groupMembers'],
+    required: ['action', 'title', 'who', 'mode', 'due', 'time', 'repeat', 'category', 'priority', 'personal', 'steps', 'inOrder', 'groupTarget', 'groupMembers', 'changeIds', 'markDone', 'setWho'],
     properties: {
-      action: { type: 'string', enum: ['add', 'group'] },
+      action: { type: 'string', enum: ['add', 'group', 'change'] },
+      changeIds: { type: 'array', items: ids.length ? { type: 'string', enum: ids } : str },
+      markDone: { type: 'boolean' },
+      setWho: { type: 'string', enum: ['', 'Either', 'Both', ...people] },
       steps: {
         type: 'array',
         items: { type: 'object', additionalProperties: false, required: ['title', 'who'], properties: { title: str, who: { type: 'string', enum: ['', ...people] } } },
@@ -73,9 +76,10 @@ About the household: ${note || 'nothing noted'}
 Open chores that already exist (id: title):
 ${existing.map((x) => `${x.id}: ${x.title}`).join('\n') || 'none'}
 
-First decide the action:
+First decide the action from how the sentence is phrased. A request to remember or do something later ("remind me to…", "I need to…", "we have to…", "add…") is always "add".
 - "group": the speaker wants to organize chores that already exist, for example "put the bathroom and the kitchen under Saturday clean", "group the closet and the garage into spring cleaning" or "make mop floors part of the weekend reset". groupMembers are the ids of the existing chores to move; groupTarget is the id of the existing chore they go under, or "" if the speaker names a new one, in which case put its name in title. Only use ids from the list, and match by meaning because speech is misspelled.
-- "add": anything else, a new chore. Leave groupTarget "" and groupMembers empty.
+- "change": the speaker talks about existing chores and wants them updated: "I did the dishes" or "mark mop floors done" (markDone true), "push the vet to Friday" (due is the new date), "give the recycling to Sofia" or "make laundry both of us" or "make the trash either" (setWho is a person, "Both" or "Either"), "make the roof urgent" (priority), "move the drill to errands" (category). changeIds are the matching existing ids; only fill the fields being changed and leave the rest empty, "" or 0. A time or repeat is never changed this way.
+- "add": anything else, a new chore. Leave groupTarget "", groupMembers and changeIds empty, markDone false and setWho "".
 A new chore can have steps when the speaker lists several parts: "laundry: wash, dry, then fold" gives title "Laundry" and three steps. A step's who is a person only if one is named for that step. inOrder is true when the order matters ("then", "first", "after that"), false for an unordered list. With no parts mentioned, steps is empty and inOrder false. For "group", steps is empty.
 
 Fields:

@@ -537,6 +537,7 @@ document.addEventListener('focusout',e=>{if(e.target.id==='qTime'||e.target.id==
    const known=visible().filter(t=>t.stage!=='done').sort(cmp).slice(0,80).map(t=>({id:t.id,title:t.title}));
    const {chore:c}=await window.__fb.voice({text,existing:known,today:today(),now:new Date().toTimeString().slice(0,5),weekday:pd(today()).toLocaleDateString('en-US',{weekday:'long'}),me:person(S.me)?.name||'',
     people:ppl.map(p=>p.name),categories:cats.filter(p=>!p.priv).map(p=>p.name),personalCategories:cats.filter(p=>p.priv).map(p=>p.name)});
+   if(c.action==='change'&&c.changeIds?.length){mic.disabled=false;say('');inp.value='';closeAdd();return openChange(c)}
    if(c.action==='group'&&c.groupMembers?.length){mic.disabled=false;say('');inp.value='';closeAdd();return openGroup(c)}
    const who=ppl.filter(p=>c.who.includes(p.name)).map(p=>p.id);const rel=relative(text);
    const match=priv=>cats.find(p=>!!p.priv===priv&&p.name===c.category);
@@ -905,6 +906,33 @@ function openGroup(c){const target=S.tasks.get(c.groupTarget)||null,ok=[],skip=[
   <div class="seg"><button type="button" class="on" data-grpgo>Do it</button><button type="button" data-close>Cancel</button></div>`
   :`<div class="msg">I couldn’t match that to chores that can be grouped. ${skip.length?'Repeating chores keep their own schedule, so they can’t be nested.':'Try saying the chores’ names as they appear in the app.'}</div>`);
   ov.hidden=false}
+// "I did the dishes", "push the vet to Friday", "give the recycling to Sofia", "make the roof urgent".
+let changePlan=null;
+function changeFor(t,c){const ch={},say=[];
+  if(c.markDone&&t.stage!=='done'){ch.done=true;say.push('Mark done')}
+  if(/^\d{4}-\d\d-\d\d$/.test(c.due||'')&&c.due!==t.due){ch.due=c.due;say.push('Due '+dueLabel({due:c.due}))}
+  if(c.setWho&&!t.priv){const ppl=peopleL(),p=ppl.find(x=>x.name===c.setWho);
+    if(c.setWho==='Either'){ch.who={...asg([]),mode:''};say.push('Either')}
+    else if(c.setWho==='Both'&&ppl.length>1){ch.who={...asg(allIds()),mode:'each'};say.push('Both')}
+    else if(p){ch.who={...asg([p.id]),mode:''};say.push(p.name)}}
+  if(c.priority>=1&&c.priority<=4&&S.me&&lvl(t)!==c.priority){ch.votes={...(t.votes||{}),[S.me]:c.priority};say.push(PR[c.priority])}
+  const pj=c.category&&projL().find(p=>p.name===c.category&&!!p.priv===!!t.priv&&p.id!==t.projectId);
+  if(pj){ch.projectId=pj.id;say.push(catName(pj))}
+  return{ch,say}}
+let lastChange=null;
+function openChange(c){lastChange=c;const plan=[];
+  for(const id of c.changeIds){const t=S.tasks.get(id);if(!t)continue;const {ch,say}=changeFor(t,c);if(say.length)plan.push({id,t,say})}
+  changePlan=plan;sheetId=null;
+  sh.innerHTML=`<h2><span>Update chores</span><button class="x" data-close aria-label="Close">×</button></h2>`+
+  (plan.length?plan.map(({t,say})=>`<div class="tidy"><div class="tt">${esc(t.title)}</div><div class="meta"><span>→ ${say.map(esc).join(' · ')}</span></div></div>`).join('')+
+  `<div class="seg"><button type="button" class="on" data-chgo>Do it</button><button type="button" data-close>Cancel</button></div>`
+  :`<div class="msg">I couldn’t match that to a chore, or there was nothing to change. Try the chore’s name as it appears in the app.</div>`);
+  ov.hidden=false}
+function changeGo(){const plan=changePlan;if(!plan)return;changePlan=null;closeSheet();
+  for(const {id,t} of plan){const cur=S.tasks.get(id);if(!cur)continue;const {ch}=changeFor(cur,lastChange);const {done,who,...rest}=ch;
+    const patch={...rest,...(who||{}),...(who?{doneBy:[]}:{}),...(rest.due&&cur.time&&typeof cur.remind!=='number'?{remind:remDef()}:{})};
+    if(Object.keys(patch).length)save(id,patch);if(done)complete(S.tasks.get(id))}
+  toast('Updated '+plan.length+' chore'+(plan.length>1?'s':''))}
 function groupGo(){const p=groupPlan;if(!p)return;let id=p.target;
   if(!id){id=uid();const first=S.tasks.get(p.members[0]),dues=p.members.map(m=>S.tasks.get(m)?.due).filter(Boolean).sort();
     create({id,title:p.name,notes:'',projectId:first?.projectId||'',...asg([]),...(p.priv?{priv:true}:{}),createdBy:S.me,stage:'todo',due:dues[0]||'',time:'',repeat:'',votes:{[S.me]:2},sortOrder:Date.now(),createdAt:Date.now(),completedAt:null})}
@@ -983,6 +1011,7 @@ document.addEventListener('click',e=>{
   if(g('[data-close]'))return closeSheet();
   if(g('[data-nosteps]')){S.draft.steps=null;renderQuick();return}
   if(g('[data-grpgo]'))return groupGo();
+  if(g('[data-chgo]'))return changeGo();
   if((el=g('[data-td]')))return tidyAct(el.dataset.td);
   if(g('[data-tidy]'))return openTidy();
   if((el=g('[data-qa]'))){const k=el.dataset.qa;let v=el.dataset.qv;if(k==='pr')v=+v;const d=S.draft;

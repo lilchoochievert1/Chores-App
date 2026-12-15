@@ -22,6 +22,7 @@ exports.voice = onCall({ secrets: [apiKey], maxInstances: 2, timeoutSeconds: 60 
   household(req);
   const d = req.data || {};
   if (d.op === 'widgetKey') return { key: await newWidgetKey(req.auth.token.email, clip(d.personId, 60)) };
+  if (d.op === 'pushCheck' || d.op === 'pushTest') return pushOps(d);
   const noteRef = admin.firestore().doc('household/about');
   if (d.op === 'getNote') return { note: (await noteRef.get()).data()?.note || '' };
   if (d.op === 'setNote') { await noteRef.set({ note: clip(d.note, 2000) }); return { ok: true }; }
@@ -110,3 +111,30 @@ Fields:
   if (res.stop_reason !== 'end_turn' || !out) throw new HttpsError('internal', 'Couldn’t read that. Try rephrasing.');
   return { chore: JSON.parse(out.text) };
 });
+
+// Notification diagnostics: who is registered to get push, and a real test through the same path reminders use.
+async function pushOps(d) {
+  const db = admin.firestore();
+  const id = clip(d.id, 120);
+  if (d.op === 'pushCheck') {
+    const [dev, ppl] = await Promise.all([db.collection('devices').get(), db.collection('people').get()]);
+    const names = Object.fromEntries(ppl.docs.map((x) => [x.id, x.data().name]));
+    return {
+      mine: !!id && dev.docs.some((x) => x.id === id),
+      devices: dev.docs.map((x) => ({ id: x.id, who: x.data().personId ? names[x.data().personId] || '?' : '', hours: Math.round((Date.now() - (x.data().updatedAt || 0)) / 36e5) })),
+    };
+  }
+  const doc = id ? await db.doc('devices/' + id).get() : null;
+  if (!doc?.exists) return { ok: false, reason: 'not-registered' };
+  try {
+    await admin.messaging().send({
+      token: doc.data().token,
+      notification: { title: 'Home chores', body: 'Test from the server: notifications reach this phone.' },
+      data: { title: 'Home chores', body: 'Test from the server: notifications reach this phone.', tag: 'push-test', url: './#today' },
+    });
+    return { ok: true, who: doc.data().personId || '' };
+  } catch (e) {
+    if (/not-registered|invalid-registration/.test(e.code || '')) await doc.ref.delete();
+    return { ok: false, reason: e.code || 'send-failed' };
+  }
+}

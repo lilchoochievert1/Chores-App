@@ -141,21 +141,29 @@ async function start() {
         localStorage.removeItem('chores_fcm');
       }
     },
+    deviceId: () => (curToken ? hashId(curToken) : ''),
+    // A real test: the server sends it to this phone's saved token, the same way reminders go out.
     async testPush() {
-      const reg = await swReg;
-      if (reg && Notification.permission === 'granted') {
-        await reg.showNotification('Home chores', { body: 'Notifications are working!', icon: './icon-192.png', badge: './icon-192.png' });
-      }
+      return (await this.voice({ op: 'pushTest', id: curToken ? hashId(curToken) : '' }));
+    },
+    async pushCheck() {
+      return (await this.voice({ op: 'pushCheck', id: curToken ? hashId(curToken) : '' }));
     }
   };
-  if (vapidKey && ('Notification' in window) && Notification.permission === 'granted' && curToken) {
-    swReg.then(reg => reg && getMsg().then(({ M, m }) => M.getToken(m, { vapidKey, serviceWorkerRegistration: reg })).then(t => t && saveToken(t, localStorage.getItem('chores.me') ? JSON.parse(localStorage.getItem('chores.me')) : '')).catch(() => {}));
+  // Re-register this phone (fresh token, current person) once signed in. Doing it before sign-in fails silently,
+  // and it also puts back a device the server dropped after a failed send.
+  function refreshRegistration() {
+    if (!vapidKey || !('Notification' in window) || Notification.permission !== 'granted') return;
+    swReg.then((reg) => reg && getMsg().then(({ M, m }) => M.getToken(m, { vapidKey, serviceWorkerRegistration: reg })))
+      .then((t) => t && saveToken(t, localStorage.getItem('chores.me') ? JSON.parse(localStorage.getItem('chores.me')) : ''))
+      .catch(() => {});
   }
 
   A.onAuthStateChanged(auth, (u) => {
     if (!u) { show(card('Sign in', 'Sign in with the Google account you use for the household.', '<button id="gIn" class="gbtn">Sign in with Google</button>')); return; }
     if (!allowed(u)) { denied(u); return; }
     gate.hidden = true;
+    refreshRegistration();
     if (!resolved) { resolved = true; window.__dbR(api); }
   });
   A.getRedirectResult(auth).catch(() => {});

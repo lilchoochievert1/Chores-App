@@ -344,7 +344,7 @@ function repLabel(r){if(!r)return'';const p=REP.find(x=>x[0]===r);if(p)return p[
   if(r.startsWith('every:')){const [,n,u]=r.split(':');const w={d:'day',w:'week',m:'month'}[u]||'day';return +n===1?'Every '+w:`Every ${n} ${w}s`}
   if(r.startsWith('days:'))return'Every '+r.slice(5).split(',').map(n=>DN.at(+n)).join(', ');return r}
 const S={db:null,ok:false,tasks:new Map(),people:new Map(),projects:new Map(),got:0,
-  me:LS.get('me',''),who:new Set(LS.get('who2',[])),proj:new Set(LS.get('proj',[])),rec:false,showDone:false,sort:LS.get('sort2','priority'),rev:LS.get('rev',false),grp:LS.get('grp2','sort'),
+  me:LS.get('me',''),who:new Set(LS.get('who2',[])),proj:new Set(LS.get('proj',[])),rec:false,showDone:false,upcoming:LS.get('upcoming',false),sort:LS.get('sort2','priority'),rev:LS.get('rev',false),grp:LS.get('grp2','sort'),
   month:today().slice(0,8)+'01',sel:today(),
   pmode:LS.get('pmode','separate'),scope:LS.get('scope','home')};
 // Personal items carry priv:true in memory only; they are stored under private/{your email}/.
@@ -611,7 +611,7 @@ function render(){renderScope();renderTop();renderFilters();renderQuick();
 function renderTop(){{const me=person(S.me),b=$('#meBtn2');b.textContent=me?(me.name||'?').trim().charAt(0).toUpperCase():'?';b.classList.toggle('me',!!me);b.style.setProperty('--c',me?.color||'');b.setAttribute('aria-label',me?'You are '+me.name+'. Change':'Who are you?')}
   const me=person(S.me);$('#meBtn').textContent=me?'I’m '+me.name:'Who are you?';
   if(!S.db||S.got<3){$('#stat').textContent=S.ok===null?'Offline':'Connecting…';return}
-  const mine=[...S.tasks.values()].filter(t=>inScope(t)&&t.stage!=='done'&&(t.priv||!S.me||isEither(t)||whoL(t).includes(S.me)));
+  const mine=[...S.tasks.values()].filter(t=>inScope(t)&&!tucked(t)&&t.stage!=='done'&&(t.priv||!S.me||isEither(t)||whoL(t).includes(S.me)));
   const td=mine.filter(t=>t.due===today()).length,od=mine.filter(overdue).length;
   $('#stat').innerHTML=`${me?'You have':'Household has'} <b>${td}</b> due today`+(od?` · <b class="o">${od} overdue</b>`:'')+` · ${mine.length} open`;
   if('setAppBadge'in navigator){const n=td+od;(n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{})}
@@ -620,11 +620,11 @@ function renderFilters(){
   const short=a=>a.length>2?a.slice(0,2).join(', ')+' +'+(a.length-2):a.join(', ');
   const whoN=[...S.who].map(k=>k==='me'?'Mine':k==='none'?'Either':person(k)?.name||'?');
   const cats=[...S.proj].map(proj).filter(Boolean);
-  const more=[S.rec&&'Recurring',S.showDone&&'Older done'].filter(Boolean);
+  const more=[S.upcoming&&'Upcoming routines',S.rec&&'Recurring',S.showDone&&'Older done'].filter(Boolean);
   const pills=[['who',whoN.length?short(whoN):'Everyone',whoN.length],['cat',cats.length===1?catName(cats[0]):cats.length?cats.length+' categories':'All categories',cats.length],['search',S.q?'“'+S.q+'”':'Search',!!S.q],['more',more.length?short(more):'More',more.length]];
   $('#fpills').innerHTML=pills.map(([k,l,act])=>`<button type="button" class="chip-f fp ${act?'act':''} ${S.fopen===k?'open':''}" data-fpo="${k}" aria-expanded="${S.fopen===k}" aria-controls="fpanel">${k==='search'?'⌕ ':''}${esc(l)} <span class="car">${S.fopen===k?'▴':'▾'}</span></button>`).join('');
   $('#fpanel').hidden=!S.fopen;document.querySelectorAll('[data-fp]').forEach(d=>d.hidden=d.dataset.fp!==S.fopen);
-  $('#more').innerHTML=`<button class="chip-f ${S.rec?'on':''}" data-tog="rec" aria-pressed="${S.rec}">↻ Recurring only</button><button class="chip-f ${S.showDone?'on':''}" data-tog="showDone" aria-pressed="${S.showDone}">Show done older than a week</button>`;
+  $('#more').innerHTML=`<button class="chip-f ${S.upcoming?'on':''}" data-tog="upcoming" aria-pressed="${S.upcoming}">Show upcoming routines</button><button class="chip-f ${S.rec?'on':''}" data-tog="rec" aria-pressed="${S.rec}">↻ Recurring only</button><button class="chip-f ${S.showDone?'on':''}" data-tog="showDone" aria-pressed="${S.showDone}">Show done older than a week</button>`;
   const w=[['me','Mine',''],...peopleL().map(p=>[p.id,p.name,p.color]),['none','Either','']];
   $('#who').innerHTML=`<button class="chip-f ${S.who.size?'':'on'}" data-who="">Everyone</button>`+w.map(([k,n,c])=>`<button class="chip-f ${S.who.has(k)?'on':''}" data-who="${esc(k)}" aria-pressed="${S.who.has(k)}">${c?`<i style="--c:${esc(c)}"></i>`:''}${esc(n)}</button>`).join('');
   const ps=projL();
@@ -651,7 +651,10 @@ function rowHTML(t,showProj){const l=lvl(t);const pg=t.stage!=='done'&&progress(
   const lab=t.stage==='done'?'Mark not done':pg&&pg.next?'Check off '+slName(pg.next).toLowerCase():pg?'Mark done for you':'Mark done';
   return `<div class="row ${t.stage==='done'?'done':''}" data-open="${esc(t.id)}"><button class="chk ${pg&&pg.n?'part':''}" ${pg?`style="--p:${pg.n/pg.of}"`:''} data-toggle="${esc(t.id)}" aria-label="${lab}"></button><div class="rt"><div class="tt">${esc(t.title)}</div><div class="meta">${metaHTML(t,showProj)}</div></div><span class="pri p${l}">${PR[l]}</span></div>`}
 function doneBox(items,label){if(!items.length)return'';return `<details class="donebox" id="t-done" data-donebox ${S.doneOpen?'open':''}><summary>${label} (${items.length})</summary>${items.map(t=>rowHTML(t,true)).join('')}</details>`}
-function listHTML(){const all=visible().sort(cmp),ts=all.filter(t=>t.stage!=='done'),dn=all.filter(t=>t.stage==='done').sort((a,b)=>(b.completedAt||0)-(a.completedAt||0));
+// Routines stay out of the way until they're due. Calendar, search and "Recurring only" still show them.
+const tucked=t=>!S.upcoming&&!S.rec&&!S.q&&!!t.repeat&&t.due>today()&&(t.stage||'todo')==='todo';
+const current=()=>visible().filter(t=>!tucked(t));
+function listHTML(){const all=current().sort(cmp),ts=all.filter(t=>t.stage!=='done'),dn=all.filter(t=>t.stage==='done').sort((a,b)=>(b.completedAt||0)-(a.completedAt||0));
   const dl=S.sort==='priority'?(S.rev?'Lowest first ↑':'Highest first ↓'):(S.rev?'Latest first ↑':'Soonest first ↓');
   const head=`<div class="lh"><div class="seg"><button type="button" data-sort="priority" class="${S.sort==='priority'?'on':''}">Important</button><button type="button" data-sort="date" class="${S.sort!=='priority'?'on':''}">Date</button></div><button type="button" class="nb sm" data-dir aria-label="${esc(dl)}" title="${esc(dl)}">${S.rev?'↑':'↓'}</button><button type="button" class="chip-f sm ${S.grp==='cat'?'on':''}" data-grp aria-pressed="${S.grp==='cat'}">Group by category</button></div>`;
   if(!ts.length)return head+`<div class="msg">${dn.length?'Everything here is done.':S.tasks.size?'Nothing matches these filters.':'No chores yet. Add the first one above.'}</div>`+doneBox(dn,'Done');
@@ -662,7 +665,7 @@ function listHTML(){const all=visible().sort(cmp),ts=all.filter(t=>t.stage!=='do
       :t=>!t.due?['No date','var(--line)']:t.due<td?['Overdue','var(--red)']:t.due===td?['Today','var(--ink)']:t.due===addDays(td,1)?['Tomorrow','#3b82f6']:t.due<=addDays(td,7)?['Next 7 days','#64748b']:['Later','#9a958a'];
     for(const t of ts){const [n,c]=key(t);if(!m.has(n))m.set(n,{name:n,c,items:[]});m.get(n).items.push(t)}groups=[...m.values()];if(S.sort==='priority'&&!S.rev)groups.sort((a,b)=>(b.name==='Overdue')-(a.name==='Overdue'))}
   return head+groups.filter(g=>g.items.length).map(g=>`<section class="grp"><h2><i style="--c:${esc(g.c)}"></i>${esc(g.name)} <span>${g.items.length}</span></h2>${g.items.map(t=>rowHTML(t,!byCat)).join('')}</section>`).join('')+doneBox(dn,'Done')}
-function todayHTML(){const td=today(),all=visible(),open=all.filter(t=>t.stage!=='done');
+function todayHTML(){const td=today(),all=current(),open=all.filter(t=>t.stage!=='done');
   const od=open.filter(overdue).sort(cmp),now=open.filter(t=>t.due===td).sort(cmp),soon=open.filter(t=>t.due>td&&t.due<=addDays(td,3)).sort(cmp);
   const doneT=all.filter(t=>t.stage==='done'&&!t.missed&&t.completedAt&&ymd(new Date(t.completedAt))===td);
   const scope=S.who.size?'Filtered':'Everyone';
@@ -697,7 +700,7 @@ function calHTML(){
 const mixOf=t=>{if(t.priv||!(isEither(t)||whoL(t).length>1))return null;const c=(isEither(t)?peopleL():whoL(t).map(person).filter(Boolean)).map(p=>p.color);return c.length>1?c:null};
 function chipHTML(t){const m=mixOf(t);return `<div class="ch ${m?'mix':''} ${overdue(t)?'od':''} ${t.stage==='done'?'dn2':''}" style="--c:${esc(m?m[0]:pcol(t))}${m?';--c2:'+esc(m[1]):''}" data-drag="${esc(t.id)}" data-open="${esc(t.id)}" title="${esc(t.title)}">${esc(t.title)}</div>`}
 const GRIP='<svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></svg>';
-function boardHTML(){const ts=visible();
+function boardHTML(){const ts=current();
   return `<div class="board">${STAGES.map(([k,n])=>{const items=ts.filter(t=>(t.stage||'todo')===k).sort((a,b)=>(a.sortOrder||0)-(b.sortOrder||0));
     return `<section class="col" data-drop="stage:${k}"><h3>${n} <span>${items.length}</span></h3><div class="cards">${items.map(t=>{const l=lvl(t);return `<div class="card" data-card data-id="${esc(t.id)}" data-open="${esc(t.id)}"><span class="grip" data-drag="${esc(t.id)}" aria-label="Drag to move">${GRIP}</span><div class="rt"><div class="tt">${esc(t.title)}</div><div class="meta">${metaHTML(t,true)}</div><span class="pri p${l}">${PR[l]}</span></div></div>`}).join('')}</div></section>`}).join('')}</div>`}
 function setupHTML(){return `<section class="sh" style="margin:20px auto;border:1px solid var(--line);border-radius:18px;animation:none"><h2>Set up your household</h2><p class="meta" style="font-size:15px">Add the people who share chores. You can change names and colors later in Settings.</p>
@@ -899,7 +902,7 @@ document.addEventListener('click',e=>{
   if((el=g('[data-me]'))){S.me=el.dataset.me;LS.set('me',S.me);window.__fb?.syncPushPerson?.(S.me);closeSheet();render();return}
   if((el=g('[data-who]'))){const k=el.dataset.who;if(!k)S.who.clear();else if(S.who.has(k))S.who.delete(k);else{S.who.add(k);if(k==='me'&&!S.me)openMe()}LS.set('who2',[...S.who]);render();return}
   if((el=g('[data-proj]'))){const k=el.dataset.proj;if(!k)S.proj.clear();else S.proj.has(k)?S.proj.delete(k):S.proj.add(k);LS.set('proj',[...S.proj]);render();return}
-  if((el=g('[data-tog]'))){S[el.dataset.tog]=!S[el.dataset.tog];render();return}
+  if((el=g('[data-tog]'))){S[el.dataset.tog]=!S[el.dataset.tog];if(el.dataset.tog==='upcoming')LS.set('upcoming',S.upcoming);render();return}
   if(g('[data-dir]')){S.rev=!S.rev;LS.set('rev',S.rev);render();return}
   if((el=g('[data-scope]'))){S.scope=el.dataset.scope;LS.set('scope',S.scope);S.draft=freshDraft();render();return}
   if((el=g('[data-pm]'))){S.pmode=el.dataset.pm;LS.set('pmode',S.pmode);S.draft=freshDraft();render();openSettings();return}

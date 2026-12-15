@@ -4,6 +4,8 @@ const { defineSecret } = require('firebase-functions/params');
 const Anthropic = require('@anthropic-ai/sdk');
 const admin = require('firebase-admin');
 
+const { newWidgetKey } = require('./widget');
+
 const apiKey = defineSecret('ANTHROPIC_API_KEY');
 
 const clip = (v, n) => String(v ?? '').slice(0, n);
@@ -19,6 +21,7 @@ function household(req) {
 exports.voice = onCall({ secrets: [apiKey], maxInstances: 2, timeoutSeconds: 60 }, async (req) => {
   household(req);
   const d = req.data || {};
+  if (d.op === 'widgetKey') return { key: await newWidgetKey(req.auth.token.email, clip(d.personId, 60)) };
   const noteRef = admin.firestore().doc('household/about');
   if (d.op === 'getNote') return { note: (await noteRef.get()).data()?.note || '' };
   if (d.op === 'setNote') { await noteRef.set({ note: clip(d.note, 2000) }); return { ok: true }; }

@@ -121,6 +121,7 @@ async function pushOps(d) {
     const names = Object.fromEntries(ppl.docs.map((x) => [x.id, x.data().name]));
     return {
       mine: !!id && dev.docs.some((x) => x.id === id),
+      mineWho: id ? (() => { const m = dev.docs.find((x) => x.id === id)?.data(); return m ? (m.personId ? names[m.personId] || '?' : '') : null; })() : null,
       devices: dev.docs.map((x) => ({ id: x.id, who: x.data().personId ? names[x.data().personId] || '?' : '', hours: Math.round((Date.now() - (x.data().updatedAt || 0)) / 36e5) })),
     };
   }

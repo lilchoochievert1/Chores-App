@@ -9,6 +9,7 @@ const db = admin.firestore();
 const whoList = (t) => (Array.isArray(t?.assignees) && t.assignees.length ? t.assignees : (t?.assignee ? [t.assignee] : []));
 
 async function sendToTokens(tokens, title, body, tag, extra = {}) {
+  console.log(`push "${title}" to ${tokens.length} device(s)`);
   if (!tokens.length) return;
   const res = await admin.messaging().sendEachForMulticast({
     tokens,

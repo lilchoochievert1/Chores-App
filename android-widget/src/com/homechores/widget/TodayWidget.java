@@ -170,6 +170,7 @@ public class TodayWidget extends AppWidgetProvider {
         r.setTextViewText(R.id.meta, it.getString("meta"));
         r.setColor(R.id.meta, "setTextColor", it.optBoolean("overdue") ? R.color.red : R.color.mut); // always set: rows get reused
         r.setTextViewText(R.id.pri, PRI[pri]);
+        r.setViewVisibility(R.id.pri, pri > 2 ? View.VISIBLE : View.GONE); // only High and Urgent; rows get reused
         r.setInt(R.id.pri, "setBackgroundResource", pri == 4 ? R.drawable.pill_urgent : pri == 3 ? R.drawable.pill_high : R.drawable.pill);
         Intent open = new Intent().putExtra("id", it.getString("id")).putExtra("priv", it.getBoolean("priv"));
         r.setOnClickFillInIntent(R.id.card, open);

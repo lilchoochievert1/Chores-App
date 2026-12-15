@@ -139,7 +139,7 @@ async function feed(db, who, today) {
       !done && t.due && t.due < today ? `Overdue · ${day}` : day,
       times.join(' & '),
       !done && each(t) && (t.doneBy || []).length ? `${t.doneBy.map((id) => names[id]).filter(Boolean).join(' & ')} done` : '',
-      !done && steps.length ? `${n} of ${steps.length}${next ? ' · Next: ' + next.title : ''}` : '',
+      !done && next ? `Next: ${next.title}` : '',
     ].filter(Boolean).join(' · ');
     return { id: t.id, priv: !!t.priv, title: t.title || 'Chore', meta, pri: level(t), overdue: !done && !!t.due && t.due < today, check: done ? 'done' : n ? 'part' : 'open' };
   };

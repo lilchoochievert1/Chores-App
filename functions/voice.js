@@ -21,7 +21,7 @@ function household(req) {
 exports.voice = onCall({ secrets: [apiKey], maxInstances: 2, timeoutSeconds: 60 }, async (req) => {
   household(req);
   const d = req.data || {};
-  if (d.op === 'widgetKey') return { key: await newWidgetKey(req.auth.token.email, clip(d.personId, 60)) };
+  if (d.op === 'widgetKey') return { key: await newWidgetKey(req.auth.token.email, clip(d.personId, 60), d.device === 'mac' ? 'mac' : 'android') };
   if (d.op === 'pushCheck' || d.op === 'pushTest') return pushOps(d);
   const noteRef = admin.firestore().doc('household/about');
   if (d.op === 'getNote') return { note: (await noteRef.get()).data()?.note || '' };

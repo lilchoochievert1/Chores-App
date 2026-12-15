@@ -11,12 +11,13 @@ const whoList = (t) => (Array.isArray(t.assignees) && t.assignees.length ? t.ass
 const clock = (hm) => { const [h, m] = hm.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
 const SLOT = { morning: ['08:00', 'Morning'], afternoon: ['13:00', 'Afternoon'], evening: ['18:00', 'Evening'], night: ['21:00', 'Night'] };
 
-exports.newWidgetKey = async (email, personId) => {
+exports.newWidgetKey = async (email, personId, device = 'android') => {
   const db = admin.firestore();
   const key = crypto.randomBytes(24).toString('base64url');
-  const old = await db.collection('widgetKeys').where('email', '==', email).get(); // one key per account
-  await Promise.all(old.docs.map((d) => d.ref.delete()));
-  await db.doc('widgetKeys/' + hash(key)).set({ email, personId, createdAt: Date.now() });
+  // One key per account per kind of device (keys from before this had no device: they were the phone's).
+  const old = await db.collection('widgetKeys').where('email', '==', email).get();
+  await Promise.all(old.docs.filter((d) => (d.data().device || 'android') === device).map((d) => d.ref.delete()));
+  await db.doc('widgetKeys/' + hash(key)).set({ email, personId, device, createdAt: Date.now() });
   return key;
 };
 

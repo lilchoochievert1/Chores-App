@@ -17,6 +17,8 @@ Cloud Functions). **This repo is public: never commit emails, keys or secrets.**
 - `android-widget/`: Pixel home-screen widget built **without Gradle** (`sh android-widget/build.sh` writes `widget/chores-widget.apk` and `widget/latest.txt`). It needs Android 12+ (minSdk 31).
 - Data: `tasks`, `projects`, `people`, `devices`; private to-dos under `private/{email}/tasks|projects` (the app marks them `priv:true` in memory only); `household/about` note; `widgetKeys/*` (admin SDK only).
 
+- `mac-menubar/`: Mac menu bar app (Swift, `sh mac-menubar/build.sh` installs `~/Applications/Home Chores.app`; only Command Line Tools needed, no Xcode). Same feed as the Android widget; the key is in the Keychain and arrives through the `chorestoday://setup?key=` link from Settings → Mac menu bar → Connect. Widget keys are per account *and* per device kind (`android`, `mac`), so connecting one doesn't disconnect the other. Test hook: `--render out.png [--dark] [--check id]` with `CHORES_FEED`/`CHORES_KEY` env vars.
+
 ## Things that are NOT in the repo (this Mac only)
 - `functions/.env` (gitignored): `ALLOWED_EMAILS=<the two Google accounts, comma separated>`. Needed to deploy `voice`.
 - `ANTHROPIC_API_KEY`: Firebase secret (Secret Manager). Never print it; set with `pbpaste | firebase functions:secrets:set ANTHROPIC_API_KEY --data-file=-`.

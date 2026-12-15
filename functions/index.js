@@ -168,7 +168,7 @@ async function rollMissedIn(col, today) {
     const hasOpen = all.some((o) => o.doc.id !== doc.id && o.t.seriesId === series && o.t.stage !== 'done');
     if (!hasOpen) {
       const copy = { ...t, stage: 'todo', due: next, seriesId: series, completedAt: null, createdAt: Date.now(), sortOrder: Date.now() };
-      for (const k of ['slotsDone', 'doneBy', 'completedBy', 'remSent', 'snooze', 'missed', 'waiting']) delete copy[k];
+      for (const k of ['slotsDone', 'slotsBy', 'doneBy', 'completedBy', 'remSent', 'snooze', 'missed', 'waiting']) delete copy[k];
       if (copy.steps) copy.steps = copy.steps.map((x) => ({ id: x.id, title: x.title, who: x.who || '', done: false }));
       await col.doc(`${series}_${next}`).set(copy);
     }

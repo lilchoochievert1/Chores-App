@@ -48,7 +48,7 @@ function checkPatch(t, me) {
     const nx = slots.find((s) => !had.includes(s));
     const slotsDone = nx ? [...had, nx] : had;
     const done = slots.every((s) => slotsDone.includes(s));
-    return { done, patch: { slotsDone, ...(done ? { completedBy: each(t) ? whoList(t) : by } : {}) } };
+    return { done, patch: { slotsDone, slotsBy: { ...(t.slotsBy || {}), ...(nx && me ? { [nx]: me } : {}) }, ...(done ? { completedBy: each(t) ? whoList(t) : by } : {}) } };
   }
   if (each(t) && me && whoList(t).includes(me)) {
     const had = t.doneBy || [];
@@ -71,7 +71,7 @@ async function toggle(db, col, id, action, me, today) {
       const copy = t.spawned ? await tx.get(col.doc(t.spawned)) : null;
       if (copy?.data()?.stage === 'todo') tx.delete(copy.ref);
       tx.update(ref, {
-        stage: 'todo', completedAt: null, slotsDone: [], doneBy: [], missed: false, spawned: '',
+        stage: 'todo', completedAt: null, slotsDone: [], slotsBy: {}, doneBy: [], missed: false, spawned: '',
         ...(stepsOf(t).length ? { steps: stepsOf(t).map((s) => ({ ...s, done: false, by: '' })) } : {}),
       });
       return;
@@ -89,7 +89,7 @@ async function toggle(db, col, id, action, me, today) {
         while (due < today) due = nextDue(due, t.repeat);
         spawned = `${series}_${due}`;
         copy = { ...t, stage: 'todo', due, seriesId: series, completedAt: null, createdAt: Date.now(), sortOrder: Date.now() };
-        for (const k of ['slotsDone', 'doneBy', 'completedBy', 'remSent', 'snooze', 'missed', 'waiting', 'spawned']) delete copy[k];
+        for (const k of ['slotsDone', 'slotsBy', 'doneBy', 'completedBy', 'remSent', 'snooze', 'missed', 'waiting', 'spawned']) delete copy[k];
         if (copy.steps) copy.steps = copy.steps.map((s) => ({ id: s.id, title: s.title, who: s.who || '', done: false }));
       }
     }

@@ -373,6 +373,8 @@ const allIds=()=>peopleL().map(p=>p.id);
 const whoKey=t=>isEither(t)?'either':whoL(t).length>1?'both':whoL(t)[0];
 const whoHint=t=>({either:'Whoever gets to it first checks it off.',both:'Each of you checks it off, like a monthly settle-up.'})[whoKey(t)]||'';
 const REM=[[-1,'Off'],[0,'At time'],[15,'15 min'],[60,'1 hr'],[120,'2 hr'],[1440,'1 day']];const remDef=()=>LS.get('remDef',15);const remOf=t=>typeof t.remind==='number'?t.remind:15;
+// Who checked off each time slot (credit goes to whoever checks it).
+const slotsBy=(t,arr)=>{const m={...(t.slotsBy||{})};for(const k of Object.keys(m))if(!arr.includes(k))delete m[k];for(const k of arr)if(!m[k]&&S.me)m[k]=S.me;return m};
 const allDone=(t,slotsDone,doneBy)=>{const sl=slots(t),pp=whoL(t);if(sl.length>1)return sl.every(x=>slotsDone.includes(x));return !each(t)||pp.every(x=>doneBy.includes(x))};
 const EMG={general:'📋',house:'🏠',home:'🏠',groceries:'🛒',grocery:'🛒',yard:'🌿',garden:'🌿',errands:'🚗',car:'🚗',meds:'💊',bills:'💸',money:'💸',pets:'🐾',kitchen:'🍳',laundry:'🧺',cleaning:'🧹',baby:'🍼',trash:'🗑️'};
 const emo=p=>p?(p.emoji||EMG[(p.name||'').toLowerCase().trim()]||Object.entries(EMG).find(([k])=>(p.name||'').toLowerCase().includes(k))?.[1]||''):'';
@@ -432,9 +434,9 @@ function setStage(t,stage,extra={}){
         create({id:spawned,...(t.priv?{priv:true}:{}),title:t.title,notes:t.notes||'',projectId:t.projectId||'',...asg(whoL(t)),createdBy:t.createdBy||'',stage:'todo',due:d,time:t.time||'',repeat:t.repeat,votes:t.votes||{},seriesId:series,...(stepsOf(t).length?{inOrder:!!t.inOrder,steps:stepsOf(t).map(x=>({id:x.id,title:x.title,who:x.who||'',done:false}))}:{}),...(t.mode?{mode:t.mode}:{}),...(typeof t.remind==='number'?{remind:t.remind}:{}),...(t.nag?{nag:t.nag}:{}),sortOrder:Date.now(),createdAt:Date.now(),completedAt:null});
       }}
     return spawned;
-  } else save(t.id,{stage,completedAt:stage==='done'?(t.completedAt||Date.now()):null,...(t.stage==='done'&&stage!=='done'?{slotsDone:[],doneBy:[],...(t.missed?{missed:false}:{}),...(stepsOf(t).length?{steps:stepsOf(t).map(x=>({...x,done:false,by:''}))}:{})}:{}),...extra});return'';
+  } else save(t.id,{stage,completedAt:stage==='done'?(t.completedAt||Date.now()):null,...(t.stage==='done'&&stage!=='done'?{slotsDone:[],slotsBy:{},doneBy:[],...(t.missed?{missed:false}:{}),...(stepsOf(t).length?{steps:stepsOf(t).map(x=>({...x,done:false,by:''}))}:{})}:{}),...extra});return'';
 }
-function complete(t,extra={}){const prev={stage:t.stage||'todo',completedAt:t.completedAt||null,slotsDone:t.slotsDone||[],doneBy:t.doneBy||[],completedBy:t.completedBy||[],...(t.steps?{steps:t.steps}:{})};
+function complete(t,extra={}){const prev={stage:t.stage||'todo',completedAt:t.completedAt||null,slotsDone:t.slotsDone||[],slotsBy:t.slotsBy||{},doneBy:t.doneBy||[],completedBy:t.completedBy||[],...(t.steps?{steps:t.steps}:{})};
   const sp=setStage(t,'done',extra);const nx=sp&&S.tasks.get(sp);
   toast('Done: '+t.title+(nx?' · next '+dueLabel(nx):''),()=>{save(t.id,prev);if(sp){const path=pathOf('tasks',S.tasks.get(sp)||{...t,id:sp});S.tasks.delete(sp);render();chain(sp,()=>S.db.doc(path).delete())}})}
 
@@ -696,7 +698,7 @@ function todayHTML(){const td=today(),all=current(),open=all.filter(t=>t.stage!=
   const doneT=all.filter(t=>t.stage==='done'&&!t.missed&&t.completedAt&&ymd(new Date(t.completedAt))===td);
   const scope=S.who.size?'Filtered':'Everyone';
   const sec=(cls,title,items,empty,id)=>`<section class="tsec ${cls}" id="${id}"><h2>${title} <span>${items.length}</span></h2>${items.length?items.map(t=>rowHTML(t,true,id==='t-today')).join(''):`<div class="meta">${empty}</div>`}</section>`;
-  const wk=Date.now()-7*864e5,cnt={};for(const t of S.tasks.values())if(!t.priv&&!t.missed&&t.stage==='done'&&(t.completedAt||0)>=wk){const by=(t.completedBy&&t.completedBy.length)?t.completedBy:whoL(t);by.forEach(p=>cnt[p]=(cnt[p]||0)+1)}
+  const wk=Date.now()-7*864e5,cnt={};for(const t of S.tasks.values())if(!t.priv&&!t.missed&&t.stage==='done'&&(t.completedAt||0)>=wk){const sb=Object.values(t.slotsBy||{}),stp=stepsOf(t).map(x=>x.by).filter(Boolean),by=stp.length?stp:sb.length?sb:(t.completedBy&&t.completedBy.length)?t.completedBy:whoL(t);by.forEach(p=>cnt[p]=(cnt[p]||0)+1)}
   const max=Math.max(1,...Object.values(cnt));
   const tally=peopleL().map(p=>`<div><span>${esc(p.name)}</span><i style="--c:${esc(p.color)};width:${Math.max(4,Math.round((cnt[p.id]||0)/max*100))}%"></i><em>${cnt[p.id]||0}</em></div>`).join('');
   const tile=(k,n,l,c)=>`<button type="button" class="${c}" data-jump="${k}" aria-label="${n} ${l}, show">${'<b>'+n+'</b>'}<span>${l}</span></button>`;
@@ -766,7 +768,7 @@ function doneFrom(p){const t=S.tasks.get(p.id);if(!t)return;const sl=slots(t);
   if(t.stage==='done')return toast('Already done · '+t.title);
   if(nextStep(t))return checkStep(t,nextStep(t).id);
   if(sl.length>1){const s=t.slotsDone||[],w=sl.includes(p.slot)?p.slot:sl.find(x=>!s.includes(x));if(!w||s.includes(w))return toast('Already done · '+t.title);
-    const arr=[...s,w];if(allDone(t,arr,t.doneBy||[]))complete(t,{slotsDone:arr});else{save(t.id,{slotsDone:arr});toast(slName(w)+' done · '+t.title,()=>save(t.id,{slotsDone:s}))}}
+    const arr=[...s,w],by=slotsBy(t,arr);if(allDone(t,arr,t.doneBy||[]))complete(t,{slotsDone:arr,slotsBy:by});else{save(t.id,{slotsDone:arr,slotsBy:by});toast(slName(w)+' done · '+t.title,()=>save(t.id,{slotsDone:s,slotsBy:t.slotsBy||{}}))}}
   else if(each(t)&&whoL(t).includes(S.me)){const s=t.doneBy||[];if(s.includes(S.me))return toast('You already checked this off');const arr=[...s,S.me];
     if(allDone(t,t.slotsDone||[],arr))complete(t,{doneBy:arr});else{save(t.id,{doneBy:arr});toast('Done for you · waiting on the rest',()=>save(t.id,{doneBy:s}))}}
   else complete(t)}
@@ -1029,15 +1031,15 @@ document.addEventListener('click',e=>{
   if((el=g('[data-slot]'))||(el=g('[data-by]'))){const isBy=!!el.dataset.by;const raw=el.dataset.by||el.dataset.slot,cut=raw.indexOf(':'),tid=raw.slice(0,cut),w=raw.slice(cut+1);const t=S.tasks.get(tid);if(!t)return;
     const key=isBy?'doneBy':'slotsDone';const s=new Set(t[key]||[]);s.has(w)?s.delete(w):s.add(w);const arr=[...s];
     const sd=isBy?(t.slotsDone||[]):arr,db=isBy?arr:(t.doneBy||[]);
-    if(allDone(t,sd,db))complete(t,{[key]:arr});else save(tid,{[key]:arr});
+    const sb=key==='slotsDone'?{slotsBy:slotsBy(t,arr)}:{};if(allDone(t,sd,db))complete(t,{[key]:arr,...sb});else save(tid,{[key]:arr,...sb});
     if(isBy&&s.has(w)&&!allDone(t,sd,db))toast((person(w)?.name||'Someone')+' is done · waiting on the rest');return}
   if((el=g('[data-snooze]'))){const t=S.tasks.get(el.dataset.snooze);if(!t)return;const prev=t.due||'';save(t.id,{due:addDays(today(),1)});toast('Moved to tomorrow',()=>save(t.id,{due:prev}));return}
-  if((el=g('[data-toggle]'))){e.stopPropagation();const t=S.tasks.get(el.dataset.toggle);if(t){if(t.missed){save(t.id,{missed:false,completedBy:[S.me].filter(Boolean)});toast('Marked done · '+t.title);return}
+  if((el=g('[data-toggle]'))){e.stopPropagation();if(!S.me){openMe();toast('Pick who you are first, so the check-off counts for you');return}const t=S.tasks.get(el.dataset.toggle);if(t){if(t.missed){save(t.id,{missed:false,completedBy:[S.me].filter(Boolean)});toast('Marked done · '+t.title);return}
     if(t.stage==='done'){setStage(t,'todo');return}
     if(nextStep(t)){checkStep(t,nextStep(t).id);return}
     const sl=slots(t),pp=whoL(t);
-    if(sl.length>1){const s=(t.slotsDone||[]).filter(Boolean),nx=sl.find(x=>!s.includes(x));if(!nx){complete(t,{slotsDone:s});return}const arr=[...s,nx];
-      if(allDone(t,arr,t.doneBy||[]))complete(t,{slotsDone:arr});else{save(t.id,{slotsDone:arr});toast(slName(nx)+' done · '+t.title,()=>save(t.id,{slotsDone:s}))}}
+    if(sl.length>1){const s=(t.slotsDone||[]).filter(Boolean),nx=sl.find(x=>!s.includes(x));if(!nx){complete(t,{slotsDone:s,slotsBy:slotsBy(t,s)});return}const arr=[...s,nx],by=slotsBy(t,arr);
+      if(allDone(t,arr,t.doneBy||[]))complete(t,{slotsDone:arr,slotsBy:by});else{save(t.id,{slotsDone:arr,slotsBy:by});toast(slName(nx)+' done · '+t.title,()=>save(t.id,{slotsDone:s,slotsBy:t.slotsBy||{}}))}}
     else if(each(t)&&S.me&&pp.includes(S.me)&&!(t.doneBy||[]).includes(S.me)){const s=t.doneBy||[],arr=[...s,S.me];
       if(allDone(t,t.slotsDone||[],arr))complete(t,{doneBy:arr});else{save(t.id,{doneBy:arr});toast('Done for you · waiting on the rest',()=>save(t.id,{doneBy:s}))}}
     else complete(t)}return}

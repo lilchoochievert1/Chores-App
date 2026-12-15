@@ -468,7 +468,7 @@ function parseAdd(str){
 S.fopen='';S.allv=LS.get('allv','list');S.qOpen=false;S.layout=LS.get('layout','fab');
 function applyLayout(){const b=document.body;b.classList.remove('lay-bottom','lay-fab','lay-top','add-open');b.classList.add('lay-'+S.layout)}applyLayout();
 S.cal=LS.get('cal2','week');
-const freshDraft=()=>({assignee:null,due:'',projectId:'',pr:0,time:'',repeat:''});
+const freshDraft=()=>({assignee:null,due:'',projectId:'',pr:0,time:'',repeat:'',steps:null,inOrder:false});
 S.draft=freshDraft();S.drawer=LS.get('drawer',false);
 const datePresets=()=>{const td=today(),g=pd(td).getDay();return[['','No date'],[td,'Today'],[addDays(td,1),'Tomorrow'],[addDays(td,g===0||g===6?0:6-g),'This weekend'],[addDays(td,(8-g)%7||7),'Next week']]};
 function defaultWho(){const one=S.who.size===1?[...S.who][0]:'';return one==='me'?S.me:one==='none'?'':one}
@@ -480,7 +480,7 @@ $('#addForm').addEventListener('submit',e=>{e.preventDefault();const inp=$('#add
   const dw=defaultWho();const who=p.assignees.length?p.assignees:(d.assignee!==null?d.assignee:(dw?[dw]:[]));
   const priv=p.projectId?!!proj(p.projectId)?.priv:draftPriv();
   const dp=proj(d.projectId),pid=p.projectId||(dp&&!!dp.priv===priv?d.projectId:'')||defaultProj(priv);
-  const t={id:uid(),title:p.title,notes:'',projectId:pid,...asg(priv||d.mode==='any'&&!p.assignees.length?[]:who),...(priv?{priv:true}:{}),createdBy:S.me,stage:'todo',due:p.due||d.due||'',time:d.time||'',repeat:d.repeat||'',...(d.mode==='each'||p.assignees.length>1?{mode:'each'}:{}),...(typeof d.remind==='number'?{remind:d.remind}:{}),...(d.nag?{nag:d.nag}:{}),votes:{[S.me]:p.pr||d.pr||2},sortOrder:Date.now(),createdAt:Date.now(),completedAt:null};
+  const t={id:uid(),title:p.title,notes:'',projectId:pid,...asg(priv||d.mode==='any'&&!p.assignees.length?[]:who),...(priv?{priv:true}:{}),createdBy:S.me,stage:'todo',due:p.due||d.due||'',time:d.time||'',repeat:d.repeat||'',...(d.mode==='each'||p.assignees.length>1?{mode:'each'}:{}),...(typeof d.remind==='number'?{remind:d.remind}:{}),...(d.nag?{nag:d.nag}:{}),...(d.steps?.length?{steps:d.steps,inOrder:!!d.inOrder}:{}),votes:{[S.me]:p.pr||d.pr||2},sortOrder:Date.now(),createdAt:Date.now(),completedAt:null};
   if(t.repeat)t.seriesId=t.id;
   create(t);inp.value='';S.draft={...freshDraft(),priv:S.draft.priv};if(S.layout==='fab'&&matchMedia('(max-width:600px)').matches){document.body.classList.remove('add-open');S.qOpen=false;inp.blur()}renderQuick();toast('Added “'+t.title+'”'+(t.due?' · '+dueLabel(t):''));});
 function renderQuick(){const d=S.draft,td=today(),on=b=>b?'on':'';
@@ -490,7 +490,8 @@ function renderQuick(){const d=S.draft,td=today(),on=b=>b?'on':'';
   const custom=d.due&&!pre.some(x=>x[0]===d.due);
   const chip=(k,v,label,c,isOn,cat)=>`<button type="button" class="cq ${on(isOn)}${cat?' cat':''}"${cat?` style="--c:${esc(c)}"`:''} data-qa="${k}" data-qv="${esc(v)}" aria-pressed="${isOn}">${c&&!cat?`<i style="--c:${esc(c)}"></i>`:''}${esc(label)}</button>`;
   const dpv=draftPriv();const meChip=S.pmode==='mixed'&&myEmail()?chip('priv','1','🔒 Just me','',dpv):'';
-  let h=dpv?(meChip?`<div class="qr"><b>Who</b>${meChip}</div>`:''):`<div class="qr"><b>Who</b>${peopleL().map(p=>chip('assignee',p.id,p.name,p.color,who.length===1&&who[0]===p.id)).join('')}${chip('assignee','','Either','',!who.length||who.length>1&&d.mode==='any')}${peopleL().length>1?chip('assignee','both','Both','',who.length>1&&d.mode!=='any'):''}${meChip}</div>`;
+  let h=d.steps?.length?`<div class="qr"><b>Steps</b><span class="meta" style="font-size:14px">${d.steps.map(x=>esc(x.title)).join(d.inOrder?' → ':' · ')}</span><button type="button" class="cq more" data-nosteps aria-label="Remove steps">✕</button></div>`:'';
+  h+=dpv?(meChip?`<div class="qr"><b>Who</b>${meChip}</div>`:''):`<div class="qr"><b>Who</b>${peopleL().map(p=>chip('assignee',p.id,p.name,p.color,who.length===1&&who[0]===p.id)).join('')}${chip('assignee','','Either','',!who.length||who.length>1&&d.mode==='any')}${peopleL().length>1?chip('assignee','both','Both','',who.length>1&&d.mode!=='any'):''}${meChip}</div>`;
   const isFab=S.layout==='fab';const dj=proj(d.projectId);const pj=(dj&&!!dj.priv===dpv?d.projectId:'')||defaultProj(dpv);
   const catRow=`<div class="qr"><b>Category</b>${projL().filter(p=>!!p.priv===dpv).map(p=>chip('projectId',p.id,catName(p),p.color,pj===p.id,1)).join('')}<button type="button" class="cq more" data-newcat="draft">+ New</button></div>`;
   if(isFab)h+=catRow;
@@ -533,16 +534,19 @@ document.addEventListener('focusout',e=>{if(e.target.id==='qTime'||e.target.id==
   if(!window.__fb?.voice)return say('Voice didn’t load. Close the app and open it again.');
   mic.disabled=true;say('Reading “'+text+'”…');
   try{const ppl=peopleL(),cats=[...S.projects.values()].filter(p=>!p.archived);
-   const {chore:c}=await window.__fb.voice({text,today:today(),now:new Date().toTimeString().slice(0,5),weekday:pd(today()).toLocaleDateString('en-US',{weekday:'long'}),me:person(S.me)?.name||'',
+   const known=visible().filter(t=>t.stage!=='done').sort(cmp).slice(0,80).map(t=>({id:t.id,title:t.title}));
+   const {chore:c}=await window.__fb.voice({text,existing:known,today:today(),now:new Date().toTimeString().slice(0,5),weekday:pd(today()).toLocaleDateString('en-US',{weekday:'long'}),me:person(S.me)?.name||'',
     people:ppl.map(p=>p.name),categories:cats.filter(p=>!p.priv).map(p=>p.name),personalCategories:cats.filter(p=>p.priv).map(p=>p.name)});
+   if(c.action==='group'&&c.groupMembers?.length){mic.disabled=false;say('');inp.value='';closeAdd();return openGroup(c)}
    const who=ppl.filter(p=>c.who.includes(p.name)).map(p=>p.id);const rel=relative(text);
    const match=priv=>cats.find(p=>!!p.priv===priv&&p.name===c.category);
    const priv=!!myEmail()&&(c.personal||!!match(true)&&!match(false));
    if(S.pmode!=='mixed'){S.scope=priv?'mine':'home';LS.set('scope',S.scope)}
    const cl=c.time.split(',').map(x=>x.trim()),time=cl.every(x=>/^([01]?\d|2[0-3]):[0-5]\d$/.test(x))?clocks(...cl.slice(0,2).map(x=>x.padStart(5,'0'))):toggleSlot(c.time.split(',').filter(w=>TW[w]).join(','),'');
    const repeat=/^(daily|weekdays|weekends|weekly|biweekly|monthly|quarterly|yearly|every:\d{1,2}:[dwm]|days:[0-6](,[0-6])*)$/.test(c.repeat)?c.repeat:'';
-   S.draft={...freshDraft(),raw:tidy(fixNames(c.title.trim())),assignee:priv||who.length>1&&c.mode!=='each'?[]:who,mode:!priv&&who.length>1&&c.mode==='each'?'each':'',due:/^\d{4}-\d\d-\d\d$/.test(c.due)?c.due:'',time,...rel,...(rel?{remind:0}:{}),repeat,pr:c.priority,priv,projectId:match(priv)?.id||''};
+   S.draft={...freshDraft(),raw:tidy(fixNames(c.title.trim())),assignee:priv||who.length>1&&c.mode!=='each'?[]:who,mode:!priv&&who.length>1&&c.mode==='each'?'each':'',due:/^\d{4}-\d\d-\d\d$/.test(c.due)?c.due:'',time,...rel,...(rel?{remind:0}:{}),repeat,pr:c.priority,priv,projectId:match(priv)?.id||'',...(c.steps?.length&&!repeat?{steps:c.steps.slice(0,12).filter(x=>x.title.trim()).map(x=>({id:uid(),title:x.title.trim(),who:ppl.find(p=>p.name===x.who&&!priv)?.id||'',done:false})),inOrder:!!c.inOrder}:{})};
    inp.value=S.draft.raw;S.qOpen=true;S.drawer=true;render();
+   if(S.draft.steps?.length)say(S.draft.steps.length+' steps'+(S.draft.inOrder?', in order':'')+'. Check the details, then tap '+(S.layout==='fab'&&matchMedia('(max-width:600px)').matches?'Save':'Add')+'.');else
    say((who.length>1?(c.mode==='each'?'Both of you check it off. ':'Either of you can check it off. '):'')+'Check the details, then tap '+(S.layout==='fab'&&matchMedia('(max-width:600px)').matches?'Save':'Add')+'.');
   }catch(e){say(e&&e.message||'Voice didn’t work. Try again.')}
   mic.disabled=false};
@@ -886,6 +890,25 @@ function tidyAct(a){const [k,id,...r]=a.split(':'),v=r.join(':'),t=S.tasks.get(i
   else if(k==='del'){const path=pathOf('tasks',t);S.tasks.delete(id);render();chain(id,()=>S.db.doc(path).delete());
     toast('Chore deleted',()=>{const {id:_,priv,...rest}=t;S.tasks.set(id,t);render();chain(id,()=>S.db.doc(path).set(rest));if(!ov.hidden&&!sheetId)openTidy()})}
   if(!ov.hidden&&!sheetId)openTidy()}
+// "Put the bathroom and kitchen under Saturday clean": confirm, then nest them (same as dragging on the board).
+let groupPlan=null;
+function openGroup(c){const target=S.tasks.get(c.groupTarget)||null,ok=[],skip=[];
+  const ref=target||S.tasks.get(c.groupMembers[0]);
+  for(const id of c.groupMembers){const t=S.tasks.get(id);if(!t||t.id===target?.id)continue;
+    if(t.repeat)skip.push([t,'repeats']);else if(!!t.priv!==!!ref?.priv)skip.push([t,'Home and Personal can’t mix']);else ok.push(t)}
+  const name=target?target.title:(c.title||'').trim();
+  groupPlan={target:target?.id||'',name,members:ok.map(t=>t.id),priv:!!ref?.priv};sheetId=null;
+  sh.innerHTML=`<h2><span>Group chores</span><button class="x" data-close aria-label="Close">×</button></h2>`+
+  (ok.length&&name?`<p style="font-size:15px;color:var(--mut);margin:6px 0 12px">Put these under ${target?'':'a new chore called '}<b>${esc(name)}</b>. They become its steps, and you can still check each one off.</p>
+  ${ok.map(t=>`<div class="tidy"><div class="tt">${esc(t.title)}</div></div>`).join('')}
+  ${skip.map(([t,w])=>`<div class="meta">Skipped ${esc(t.title)} (${w})</div>`).join('')}
+  <div class="seg"><button type="button" class="on" data-grpgo>Do it</button><button type="button" data-close>Cancel</button></div>`
+  :`<div class="msg">I couldn’t match that to chores that can be grouped. ${skip.length?'Repeating chores keep their own schedule, so they can’t be nested.':'Try saying the chores’ names as they appear in the app.'}</div>`);
+  ov.hidden=false}
+function groupGo(){const p=groupPlan;if(!p)return;let id=p.target;
+  if(!id){id=uid();const first=S.tasks.get(p.members[0]),dues=p.members.map(m=>S.tasks.get(m)?.due).filter(Boolean).sort();
+    create({id,title:p.name,notes:'',projectId:first?.projectId||'',...asg([]),...(p.priv?{priv:true}:{}),createdBy:S.me,stage:'todo',due:dues[0]||'',time:'',repeat:'',votes:{[S.me]:2},sortOrder:Date.now(),createdAt:Date.now(),completedAt:null})}
+  p.members.forEach(m=>nestInto(m,id));groupPlan=null;closeSheet();toast('Grouped under “'+p.name+'”')}
 function openMe(){sheetId=null;sh.innerHTML=`<h2><span>Who’s using this device?</span><button class="x" data-close aria-label="Close">×</button></h2><p class="meta" style="font-size:15px">This decides what “Mine” shows and whose vote a new chore gets. It’s remembered on this device only.</p><div class="seg">${peopleL().map(p=>`<button data-me="${esc(p.id)}" class="${S.me===p.id?'on':''}">${esc(p.name)}</button>`).join('')||'<span class="meta">Add people in Settings first.</span>'}</div>`;ov.hidden=false}
 const swBank=(k,id,cur)=>`<div class="swb" data-swb="${k}:${esc(id)}" hidden>${PAL.map(c=>`<button type="button" data-swp="${k}:${esc(id)}:${c}" style="--c:${c}" class="${c.toLowerCase()===String(cur||'').toLowerCase()?'on':''}" aria-label="Color ${c}"></button>`).join('')}<label class="swc" title="Custom color">+<input type="color" value="${esc(cur)}" data-${k}="${esc(id)}" aria-label="Custom color"></label></div>`;
 function openSettings(){sheetId=null;
@@ -958,6 +981,8 @@ document.addEventListener('click',e=>{
   if(suppress){e.preventDefault();e.stopPropagation();return}
   const g=s=>e.target.closest(s);let el;
   if(g('[data-close]'))return closeSheet();
+  if(g('[data-nosteps]')){S.draft.steps=null;renderQuick();return}
+  if(g('[data-grpgo]'))return groupGo();
   if((el=g('[data-td]')))return tidyAct(el.dataset.td);
   if(g('[data-tidy]'))return openTidy();
   if((el=g('[data-qa]'))){const k=el.dataset.qa;let v=el.dataset.qv;if(k==='pr')v=+v;const d=S.draft;

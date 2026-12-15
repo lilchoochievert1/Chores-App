@@ -32,13 +32,25 @@ exports.voice = onCall({ secrets: [apiKey], maxInstances: 2, timeoutSeconds: 60 
   const categories = names(d.categories);
   const personal = names(d.personalCategories);
   const note = (await noteRef.get()).data()?.note || '';
+  // Open chores the speaker can see, so "put the bathroom under Saturday clean" can point at real ones.
+  const existing = (Array.isArray(d.existing) ? d.existing : []).slice(0, 80)
+    .map((x) => ({ id: clip(x?.id, 60), title: clip(x?.title, 80) })).filter((x) => x.id && x.title);
+  const ids = existing.map((x) => x.id);
 
   const str = { type: 'string' };
   const schema = {
     type: 'object',
     additionalProperties: false,
-    required: ['title', 'who', 'mode', 'due', 'time', 'repeat', 'category', 'priority', 'personal'],
+    required: ['action', 'title', 'who', 'mode', 'due', 'time', 'repeat', 'category', 'priority', 'personal', 'steps', 'inOrder', 'groupTarget', 'groupMembers'],
     properties: {
+      action: { type: 'string', enum: ['add', 'group'] },
+      steps: {
+        type: 'array',
+        items: { type: 'object', additionalProperties: false, required: ['title', 'who'], properties: { title: str, who: { type: 'string', enum: ['', ...people] } } },
+      },
+      inOrder: { type: 'boolean' },
+      groupTarget: { type: 'string', enum: ['', ...ids] },
+      groupMembers: { type: 'array', items: ids.length ? { type: 'string', enum: ids } : str },
       title: str,
       who: { type: 'array', items: people.length ? { type: 'string', enum: people } : str },
       mode: { type: 'string', enum: ['any', 'each'] },
@@ -57,6 +69,14 @@ People: ${people.join(', ')}.
 Shared categories: ${categories.join(', ') || 'none'}.
 Speaker's private categories: ${personal.join(', ') || 'none'}.
 About the household: ${note || 'nothing noted'}
+
+Open chores that already exist (id: title):
+${existing.map((x) => `${x.id}: ${x.title}`).join('\n') || 'none'}
+
+First decide the action:
+- "group": the speaker wants to organize chores that already exist, for example "put the bathroom and the kitchen under Saturday clean", "group the closet and the garage into spring cleaning" or "make mop floors part of the weekend reset". groupMembers are the ids of the existing chores to move; groupTarget is the id of the existing chore they go under, or "" if the speaker names a new one, in which case put its name in title. Only use ids from the list, and match by meaning because speech is misspelled.
+- "add": anything else, a new chore. Leave groupTarget "" and groupMembers empty.
+A new chore can have steps when the speaker lists several parts: "laundry: wash, dry, then fold" gives title "Laundry" and three steps. A step's who is a person only if one is named for that step. inOrder is true when the order matters ("then", "first", "after that"), false for an unordered list. With no parts mentioned, steps is empty and inOrder false. For "group", steps is empty.
 
 Fields:
 - title: short action, without the who, when, or how often, and without request words such as "can you", "remind me to" or "add a task to".

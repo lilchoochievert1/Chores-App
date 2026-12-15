@@ -14,7 +14,7 @@ OUT="$(mktemp -d)"
 "$BT/aapt2" compile --dir res -o "$OUT/res.zip"
 "$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml --java "$OUT/gen" -o "$OUT/base.apk" "$OUT/res.zip"
 javac -nowarn --release 11 -cp "$JAR" -d "$OUT/classes" $(find src "$OUT/gen" -name '*.java')
-"$BT/d8" --min-api 26 --lib "$JAR" --output "$OUT" $(find "$OUT/classes" -name '*.class')
+"$BT/d8" --min-api 31 --lib "$JAR" --output "$OUT" $(find "$OUT/classes" -name '*.class')
 (cd "$OUT" && zip -q base.apk classes.dex)
 "$BT/zipalign" -f 4 "$OUT/base.apk" "$OUT/aligned.apk"
 "$BT/apksigner" sign --ks "$KS" --ks-pass pass:choreswidget --out ../widget/chores-widget.apk "$OUT/aligned.apk"

@@ -1,8 +1,9 @@
-// Read-only "today" list for the Android home screen widget. The widget can't sign in with Google,
+// The "Today" page (with check-offs) for the Android home screen widget. The widget can't sign in with Google,
 // so the app issues each person a random key (see the widgetKey op in voice.js). Only its hash is stored.
 const { onRequest } = require('firebase-functions/v2/https');
 const admin = require('firebase-admin');
 const crypto = require('crypto');
+const { nextDue } = require('./next');
 
 const TZ = 'America/Los_Angeles';
 const hash = (k) => crypto.createHash('sha256').update(k).digest('hex');
@@ -19,42 +20,160 @@ exports.newWidgetKey = async (email, personId) => {
   return key;
 };
 
+// Check-off rules below mirror the app's circle button (index.html: data-toggle, setStage, nextStep).
+const stepsOf = (t) => (Array.isArray(t.steps) ? t.steps : []);
+const slotsOf = (t) => {
+  const a = String(t.time || '').split(',').filter((x) => SLOT[x] || /^\d\d?:\d\d$/.test(x));
+  return a.length === 1 && !SLOT[a[0]] ? [] : a; // one clock time is a time, not a check-off
+};
+const each = (t) => whoList(t).length > 1 && t.mode !== 'any';
+const level = (t) => {
+  const v = Object.values(t.votes || {}).filter((n) => n >= 1 && n <= 4);
+  return Math.min(4, Math.floor((v.length ? v.reduce((a, b) => a + b, 0) / v.length : 2) + 0.5));
+};
+
+// The change one tap makes to an open chore. `done` means this tap finishes the whole chore.
+function checkPatch(t, me) {
+  const by = [me || whoList(t)[0]].filter(Boolean);
+  const steps = stepsOf(t);
+  if (steps.some((s) => !s.done)) {
+    const i = steps.findIndex((s) => !s.done);
+    const next = steps.map((s, j) => (j === i ? { ...s, done: true, by: me || '' } : s));
+    const done = next.every((s) => s.done);
+    return { done, patch: { steps: next, ...(done ? { completedBy: [...new Set(next.map((s) => s.by).filter(Boolean))] } : {}) } };
+  }
+  const slots = slotsOf(t);
+  if (slots.length > 1) {
+    const had = t.slotsDone || [];
+    const nx = slots.find((s) => !had.includes(s));
+    const slotsDone = nx ? [...had, nx] : had;
+    const done = slots.every((s) => slotsDone.includes(s));
+    return { done, patch: { slotsDone, ...(done ? { completedBy: each(t) ? whoList(t) : by } : {}) } };
+  }
+  if (each(t) && me && whoList(t).includes(me)) {
+    const had = t.doneBy || [];
+    // Tapping again while waiting on the other person takes your check back.
+    const doneBy = had.includes(me) ? had.filter((x) => x !== me) : [...had, me];
+    const done = whoList(t).every((x) => doneBy.includes(x));
+    return { done, patch: { doneBy, ...(done ? { completedBy: whoList(t) } : {}) } };
+  }
+  return { done: true, patch: { completedBy: each(t) ? whoList(t) : by } };
+}
+
+async function toggle(db, col, id, action, me, today) {
+  await db.runTransaction(async (tx) => {
+    const ref = col.doc(id);
+    const t = (await tx.get(ref)).data();
+    if (!t) return;
+    if (action === 'uncheck') {
+      if (t.stage !== 'done') return;
+      // Also take back the next repeat this check-off created, if nobody has touched it.
+      const copy = t.spawned ? await tx.get(col.doc(t.spawned)) : null;
+      if (copy?.data()?.stage === 'todo') tx.delete(copy.ref);
+      tx.update(ref, {
+        stage: 'todo', completedAt: null, slotsDone: [], doneBy: [], missed: false, spawned: '',
+        ...(stepsOf(t).length ? { steps: stepsOf(t).map((s) => ({ ...s, done: false, by: '' })) } : {}),
+      });
+      return;
+    }
+    if (t.stage === 'done') return;
+    const { done, patch } = checkPatch(t, me);
+    if (!done) return void tx.update(ref, patch);
+    let spawned = '';
+    let copy = null;
+    if (t.repeat) {
+      const series = t.seriesId || id;
+      const same = await tx.get(col.where('seriesId', '==', series));
+      if (!same.docs.some((d) => d.id !== id && d.data().stage !== 'done')) {
+        let due = nextDue(t.due || today, t.repeat);
+        while (due < today) due = nextDue(due, t.repeat);
+        spawned = `${series}_${due}`;
+        copy = { ...t, stage: 'todo', due, seriesId: series, completedAt: null, createdAt: Date.now(), sortOrder: Date.now() };
+        for (const k of ['slotsDone', 'doneBy', 'completedBy', 'remSent', 'snooze', 'missed', 'waiting', 'spawned']) delete copy[k];
+        if (copy.steps) copy.steps = copy.steps.map((s) => ({ id: s.id, title: s.title, who: s.who || '', done: false }));
+      }
+    }
+    tx.update(ref, { ...patch, stage: 'done', completedAt: Date.now(), spawned });
+    if (copy) tx.set(col.doc(spawned), copy);
+  });
+}
+
+const dayOf = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: TZ });
+const plus = (ymd, n) => new Date(Date.parse(ymd + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+
+async function feed(db, who, today) {
+  const soonEnd = plus(today, 3);
+  const read = async (col, priv) => {
+    const snaps = await Promise.all([col.where('due', '<=', soonEnd).get(), col.where('completedAt', '>=', Date.now() - 36 * 36e5).get()]);
+    const all = new Map(snaps.flatMap((s) => s.docs).map((d) => [d.id, { ...d.data(), id: d.id, priv }]));
+    return [...all.values()];
+  };
+  const [shared, own, people] = await Promise.all([
+    read(db.collection('tasks'), false),
+    read(db.collection(`private/${who.email}/tasks`), true),
+    db.collection('people').get(),
+  ]);
+  const names = Object.fromEntries(people.docs.map((d) => [d.id, d.data().name]));
+  const mine = [...shared, ...own].filter((t) => {
+    if (t.priv || !who.personId) return true;
+    const w = whoList(t);
+    return !w.length || w.includes(who.personId) || stepsOf(t).some((s) => s.who === who.personId);
+  });
+
+  const item = (t) => {
+    const w = whoList(t);
+    const slots = slotsOf(t);
+    const steps = stepsOf(t);
+    const done = t.stage === 'done';
+    const n = steps.length ? steps.filter((s) => s.done).length
+      : slots.length > 1 ? slots.filter((s) => (t.slotsDone || []).includes(s)).length
+        : each(t) ? (t.doneBy || []).length : 0;
+    const times = String(t.time || '').split(',').filter(Boolean)
+      .filter((s) => done || !(t.slotsDone || []).includes(s))
+      .map((s) => SLOT[s]?.[1] || (/^\d\d?:\d\d$/.test(s) ? clock(s) : '')).filter(Boolean);
+    const next = steps.find((s) => !s.done);
+    const day = !done && t.due && t.due !== today
+      ? new Date(t.due + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }) : '';
+    const meta = [
+      t.priv ? 'Personal' : !w.length || (w.length > 1 && t.mode === 'any') ? 'Either' : w.map((id) => names[id]).filter(Boolean).join(' & '),
+      !done && t.due && t.due < today ? `Overdue · ${day}` : day,
+      times.join(' & '),
+      !done && each(t) && (t.doneBy || []).length ? `${t.doneBy.map((id) => names[id]).filter(Boolean).join(' & ')} done` : '',
+      !done && steps.length ? `${n} of ${steps.length}${next ? ' · Next: ' + next.title : ''}` : '',
+    ].filter(Boolean).join(' · ');
+    return { id: t.id, priv: !!t.priv, title: t.title || 'Chore', meta, pri: level(t), overdue: !done && !!t.due && t.due < today, check: done ? 'done' : n ? 'part' : 'open' };
+  };
+  const at = (t) => {
+    const s = String(t.time || '').split(',')[0];
+    return SLOT[s]?.[0] || (s ? s.padStart(5, '0') : '99');
+  };
+  const byImportance = (a, b) => level(b) - level(a) || (a.due + at(a)).localeCompare(b.due + at(b)) || (a.sortOrder || 0) - (b.sortOrder || 0);
+  const open = mine.filter((t) => t.stage !== 'done' && t.due);
+  const section = (title, list) => ({ title, items: list.sort(byImportance).map(item) });
+  const sections = [
+    section('Overdue', open.filter((t) => t.due < today)),
+    section('Today', open.filter((t) => t.due === today)),
+    // Like the app, repeating chores stay hidden until they're due.
+    section('Coming up', open.filter((t) => t.due > today && t.due <= soonEnd && !(t.repeat && (t.stage || 'todo') === 'todo'))),
+    { title: 'Done today', items: mine.filter((t) => t.stage === 'done' && !t.missed && t.completedAt && dayOf(t.completedAt) === today).sort((a, b) => b.completedAt - a.completedAt).map(item) },
+  ];
+  // `items` is what the first version of the widget app reads.
+  return { sections, items: [...sections[0].items, ...sections[1].items] };
+}
+
 exports.widget = onRequest({ maxInstances: 2 }, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const key = String(req.get('x-widget-key') || '');
   const db = admin.firestore();
   const who = key.length > 20 ? (await db.doc('widgetKeys/' + hash(key)).get()).data() : null;
   if (!who) return void res.status(401).json({ error: 'Not connected. Open Settings in the app and connect the widget again.' });
+  const today = dayOf(Date.now());
 
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: TZ });
-  const [shared, own, people] = await Promise.all([
-    db.collection('tasks').where('due', '<=', today).get(),
-    db.collection(`private/${who.email}/tasks`).where('due', '<=', today).get(),
-    db.collection('people').get(),
-  ]);
-  const names = Object.fromEntries(people.docs.map((d) => [d.id, d.data().name]));
-  const items = [...shared.docs.map((d) => ({ ...d.data() })), ...own.docs.map((d) => ({ ...d.data(), priv: true }))]
-    .filter((t) => t.due && t.stage !== 'done')
-    .filter((t) => {
-      if (t.priv || !who.personId) return true;
-      const w = whoList(t);
-      return !w.length || w.includes(who.personId) || (t.steps || []).some((s) => !s.done && s.who === who.personId);
-    })
-    .map((t) => {
-      const times = String(t.time || '').split(',').filter(Boolean)
-        .filter((s) => !(t.slotsDone || []).includes(s))
-        .map((s) => SLOT[s] || (/^\d\d?:\d\d$/.test(s) ? [s.padStart(5, '0'), clock(s)] : null)).filter(Boolean);
-      const w = whoList(t);
-      const step = (t.steps || []).find((s) => !s.done);
-      const meta = [
-        t.due < today ? 'Overdue' : '',
-        times.map((x) => x[1]).join(' & '),
-        t.priv ? 'Personal' : !w.length || (w.length > 1 && t.mode === 'any') ? 'Either' : w.map((id) => names[id]).filter(Boolean).join(' & '),
-        step ? `Next: ${step.title}` : '',
-      ].filter(Boolean).join(' · ');
-      return { title: t.title || 'Chore', meta, overdue: t.due < today, sort: (t.due < today ? '0' : '1') + (times[0]?.[0] || '99') };
-    })
-    .sort((a, b) => a.sort.localeCompare(b.sort))
-    .map(({ sort, ...rest }) => rest);
-  res.json({ items });
+  if (req.method === 'POST') {
+    const { id, priv, action } = req.body || {};
+    if (typeof id !== 'string' || !id || id.includes('/') || !['check', 'uncheck'].includes(action)) return void res.status(400).json({ error: 'Bad request.' });
+    const col = db.collection(priv === true ? `private/${who.email}/tasks` : 'tasks');
+    await toggle(db, col, id, action, who.personId, today);
+  }
+  res.json(await feed(db, who, today));
 });

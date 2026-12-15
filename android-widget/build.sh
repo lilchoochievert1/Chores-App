@@ -20,4 +20,6 @@ javac -nowarn --release 11 -cp "$JAR" -d "$OUT/classes" $(find src "$OUT/gen" -n
 "$BT/apksigner" sign --ks "$KS" --ks-pass pass:choreswidget --out ../widget/chores-widget.apk "$OUT/aligned.apk"
 "$BT/apksigner" verify ../widget/chores-widget.apk
 rm -rf "$OUT" ../widget/chores-widget.apk.idsig
+# Phones with the widget compare themselves to this number and offer the update.
+sed -n 's/.*versionCode="\([0-9]*\)".*/\1/p' AndroidManifest.xml > ../widget/latest.txt
 echo "Built widget/chores-widget.apk"

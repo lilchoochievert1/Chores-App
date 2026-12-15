@@ -29,6 +29,8 @@ import org.json.JSONObject;
 public class TodayWidget extends AppWidgetProvider {
     static final String FEED = "https://us-central1-chorey-9000a.cloudfunctions.net/widget";
     static final String APP = "https://lilchoochievert1.github.io/Chores-App/#today";
+    static final String SITE = "https://lilchoochievert1.github.io/Chores-App/widget/";
+    static final String LATEST = SITE + "latest.txt"; // written by build.sh
     static final String REFRESH = "com.homechores.widget.REFRESH";
     static final String TOGGLE = "com.homechores.widget.TOGGLE";
     static final String[] PRI = {"", "Low", "Normal", "High", "Urgent"};
@@ -60,7 +62,21 @@ public class TodayWidget extends AppWidgetProvider {
     }
 
     /** Fetch the list and redraw. Keeps the last good list if the phone is offline. */
-    static synchronized void refresh(Context c) { send(c, null); }
+    static synchronized void refresh(Context c) {
+        try {
+            HttpURLConnection h = (HttpURLConnection) new URL(LATEST + "?t=" + System.currentTimeMillis()).openConnection();
+            h.setConnectTimeout(5000);
+            h.setReadTimeout(5000);
+            try (InputStream in = h.getInputStream(); Scanner s = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
+                prefs(c).edit().putInt("latest", Integer.parseInt(s.next().trim())).apply();
+            }
+        } catch (Exception e) { /* offline, or not published yet: no update line */ }
+        send(c, null);
+    }
+
+    static long installed(Context c) {
+        try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).getLongVersionCode(); } catch (Exception e) { return Long.MAX_VALUE; }
+    }
 
     /** Show the tap right away, then save it; the reply is the fresh list. */
     static void toggle(Context c, String id, boolean priv, String action) {
@@ -139,6 +155,10 @@ public class TodayWidget extends AppWidgetProvider {
             }
         } catch (Exception e) { if (note.isEmpty()) note = "Loading…"; }
         v.setRemoteAdapter(R.id.list, list.build());
+        boolean newer = prefs(c).getInt("latest", 0) > installed(c);
+        v.setViewVisibility(R.id.upd, newer ? View.VISIBLE : View.GONE);
+        if (newer) v.setOnClickPendingIntent(R.id.upd, PendingIntent.getActivity(c, 2,
+            new Intent(Intent.ACTION_VIEW, Uri.parse(SITE + "chores-widget.apk?v=" + prefs(c).getInt("latest", 0))), PendingIntent.FLAG_IMMUTABLE));
         v.setTextViewText(R.id.at, prefs(c).getString("at", ""));
         v.setTextViewText(R.id.note, note);
         v.setViewVisibility(R.id.note, note.isEmpty() ? View.GONE : View.VISIBLE);

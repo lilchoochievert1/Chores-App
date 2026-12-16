@@ -125,7 +125,9 @@ struct TodayView: View {
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.link)
             }.padding(10)
-        }.frame(width: 380, height: 540)
+        }
+        .frame(width: flat ? 380 : nil, height: flat ? 540 : nil)
+        .frame(maxWidth: flat ? nil : .infinity, maxHeight: flat ? nil : .infinity)
     }
 }
 
@@ -139,7 +141,12 @@ struct TodayView: View {
         NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(url(_:reply:)), forEventClass: 0x4755524C, andEventID: 0x4755524C)
     }
     func applicationDidFinishLaunching(_ n: Notification) {
-        pop.contentViewController = NSHostingController(rootView: TodayView(s: store))
+        let hc = NSHostingController(rootView: TodayView(s: store))
+        hc.sizingOptions = []
+        let initialSize = NSSize(width: 380, height: 540)
+        hc.preferredContentSize = initialSize
+        pop.contentSize = initialSize
+        pop.contentViewController = hc
         pop.behavior = .transient
         item.button?.target = self; item.button?.action = #selector(toggle)
         item.button?.title = "✓"
@@ -166,8 +173,13 @@ struct TodayView: View {
     @objc func toggle() {
         guard let b = item.button else { return }
         if pop.isShown { pop.performClose(nil); return }
+        let screenH = (b.window?.screen ?? NSScreen.main)?.visibleFrame.height ?? 600
+        let size = NSSize(width: 380, height: min(540, max(240, screenH - 24)))
+        pop.contentSize = size
+        pop.contentViewController?.preferredContentSize = size
         Task { await store.load() }
         pop.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
+        pop.contentViewController?.view.window?.makeKey()
         NSApp.activate(ignoringOtherApps: true)
     }
     @objc func url(_ e: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {

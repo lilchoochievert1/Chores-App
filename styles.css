@@ -278,3 +278,30 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
 .fold[open]>summary::after{transform:rotate(180deg)}
 .fold-b{padding:12px 14px 4px}
 .fold-b>.f:last-child{margin-bottom:8px}
+.thdr{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.thdr .chk{width:30px;height:30px}
+.thdr.done .chk{background:var(--ink);border-color:var(--ink)}
+.thdr.done .chk::before{content:"";position:absolute;left:9px;top:5px;width:6px;height:11px;border:solid var(--bg);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.thdr input{flex:1;min-width:0;border:0;background:transparent;font-size:21px;font-weight:800;line-height:1.25;padding:4px 0;color:var(--ink);border-bottom:1.5px solid transparent}
+.thdr input:focus{outline:none;border-bottom-color:var(--line)}
+.thdr.done input{text-decoration:line-through;color:var(--mut)}
+.tnote{width:100%;border:0;background:transparent;font-size:15px;line-height:1.45;padding:4px 0 10px 40px;color:var(--ink);resize:none;min-height:38px}
+.tnote::placeholder{color:var(--mut)}
+.tnote:focus{outline:none}
+.tcard{border:1px solid var(--line);border-radius:16px;background:var(--card);overflow:hidden;margin-bottom:14px}
+.trow+.trow{border-top:1px solid var(--line)}
+.trow>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;min-height:48px;font-weight:600;font-size:15px}
+.trow>summary::-webkit-details-marker{display:none}
+.trow>summary>b{font-weight:600;color:var(--mut);flex:none}
+.trow>summary>span{color:var(--ink);font-weight:600;margin-left:auto;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trow>summary>span.dim{color:var(--mut);font-weight:400}
+.trow>summary>span.od{color:var(--red)}
+.trow>summary::after{content:"▾";color:var(--mut);font-size:12px;flex:none;transition:transform .15s}
+.trow[open]>summary{background:var(--soft)}
+.trow[open]>summary::after{transform:rotate(180deg)}
+.trow-b{padding:12px 14px 4px;border-top:1px solid var(--line);background:var(--bg)}
+.trow-b>.f:last-child{margin-bottom:8px}
+.tfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:2px 2px 0}
+.tfoot .del{border:0;padding:0 10px;min-height:38px;font-size:14px}
+.tfoot .del.arm{background:var(--red);color:#fff}
+.tfoot .pill{border-color:var(--line);color:var(--mut);min-height:38px;font-size:14px;padding:4px 12px}

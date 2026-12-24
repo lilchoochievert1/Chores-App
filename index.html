@@ -992,8 +992,13 @@ function openSettings(){sheetId=null;
     const names=Object.keys(by).map(k=>k==='nobody'?by[k].length+' phone'+(by[k].length>1?'s':'')+' with no name picked (only get chores nobody is assigned to)':k+(by[k].length>1?' ×'+by[k].length:'')).join(', ');
     pw.textContent=(r.mine?(r.mineWho?'This phone is registered as '+r.mineWho+'. ':'This phone is registered but with NO name, so it only gets chores nobody is assigned to. '):'This phone is NOT registered, so it gets no reminders. ')+'Registered: '+(names||'no phones')+'.'}).catch(()=>{pw.textContent=''});
   const fi=sh.querySelector('#fbImp');if(fi)fi.addEventListener('change',async()=>{const f=fi.files&&fi.files[0];if(!f)return;try{const n=await window.__fb.importData(JSON.parse(await f.text()));toast('Imported '+n+' items');closeSheet()}catch(e){toast('Import failed: '+(e&&e.message||e))}})}
-function exportJSON(){const pack=(m,priv)=>Object.fromEntries([...m.entries()].filter(([,v])=>priv===undefined||!!v.priv===priv).map(([id,v])=>{const d={...v};delete d.id;delete d.priv;return[id,d]}));
-  const data={app:'home-chores',exportedAt:new Date().toISOString(),people:pack(S.people),projects:pack(S.projects,false),tasks:pack(S.tasks,false),myProjects:pack(S.projects,true),myTasks:pack(S.tasks,true)};
+async function exportJSON(){const pack=(m,priv)=>Object.fromEntries([...m.entries()].filter(([,v])=>priv===undefined||!!v.priv===priv).map(([id,v])=>{const d={...v};delete d.id;delete d.priv;return[id,d]}));
+  const snapObj=s=>Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));
+  let tasks=pack(S.tasks,false),myTasks=pack(S.tasks,true);
+  if(!allDoneLoaded&&S.db&&typeof S.db.collection('tasks').get==='function'){
+    try{const [pub,prv]=await Promise.all([S.db.collection('tasks').get(),myEmail()?S.db.collection(`private/${myEmail()}/tasks`).get().catch(()=>null):null]);
+      tasks=snapObj(pub);if(prv)myTasks=snapObj(prv)}catch(_){}}
+  const data={app:'home-chores',exportedAt:new Date().toISOString(),people:pack(S.people),projects:pack(S.projects,false),tasks,myProjects:pack(S.projects,true),myTasks};
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download=`chores-backup-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('Backup exported')}
 function openNewCat(from,editId){if(!S.db)return;const ed=editId&&S.projects.get(editId);let col=ed?ed.color:PAL[S.projects.size%PAL.length],em=ed?emo(ed):'';
   sheetId=null;sh.innerHTML=`<h2><span>${ed?'Edit category':'New category'}</span><button class="x" data-close aria-label="Close">×</button></h2>
@@ -1060,7 +1065,7 @@ document.addEventListener('click',e=>{
   if((el=g('[data-me]'))){S.me=el.dataset.me;LS.set('me',S.me);window.__fb?.syncPushPerson?.(S.me);closeSheet();render();return}
   if((el=g('[data-who]'))){const k=el.dataset.who;if(!k)S.who.clear();else if(S.who.has(k))S.who.delete(k);else{S.who.add(k);if(k==='me'&&!S.me)openMe()}LS.set('who2',[...S.who]);render();return}
   if((el=g('[data-proj]'))){const k=el.dataset.proj;if(!k)S.proj.clear();else S.proj.has(k)?S.proj.delete(k):S.proj.add(k);LS.set('proj',[...S.proj]);render();return}
-  if((el=g('[data-tog]'))){S[el.dataset.tog]=!S[el.dataset.tog];if(el.dataset.tog==='upcoming')LS.set('upcoming',S.upcoming);render();return}
+  if((el=g('[data-tog]'))){S[el.dataset.tog]=!S[el.dataset.tog];if(el.dataset.tog==='upcoming')LS.set('upcoming',S.upcoming);if(el.dataset.tog==='showDone'&&S.showDone)loadAllDone();render();return}
   if(g('[data-dir]')){S.rev=!S.rev;LS.set('rev',S.rev);render();return}
   if((el=g('[data-scope]'))){S.scope=el.dataset.scope;LS.set('scope',S.scope);S.draft=freshDraft();render();return}
   if((el=g('[data-pm]'))){S.pmode=el.dataset.pm;LS.set('pmode',S.pmode);S.draft=freshDraft();render();openSettings();return}
@@ -1130,8 +1135,16 @@ document.addEventListener('pointercancel',e=>endDrag(e,false));
 
 /* ---------- data ---------- */
 window.addEventListener('chores:push',e=>{const d=e.detail||{};const t=d.notification?.title||d.data?.title||'Home chores';const b=d.notification?.body||d.data?.body||'';if(b)toast(t+': '+b)});
+let lastDay=today();
+function checkDay(){const td=today();if(td===lastDay)return;if(S.sel===lastDay){S.sel=td;S.month=td.slice(0,8)+'01'}lastDay=td;render()}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkDay()});
+setInterval(checkDay,60000);
 render();
-let timer;
+let timer,allDoneLoaded=false;
+const taskBags=new Map();
+function rebuildTasks(priv){for(const [k,v] of S.tasks)if(!!v.priv===priv)S.tasks.delete(k);
+  for(const {p,docs} of taskBags.values())if(p===priv)for(const d of docs)S.tasks.set(d.id,d)}
+let loadAllDone=()=>{};
 (async()=>{let db=null;try{db=await window.__dbP}catch(e){}
   if(!db){S.ok=null;render();return}
   S.db=db;timer=setTimeout(()=>{if(S.got<3){S.ok=null;render()}},15000);const seen=new Set();
@@ -1145,8 +1158,20 @@ let timer;
     first?.();render();if(sheetId&&!S.tasks.has(sheetId))closeSheet()},
     err=>{toast(priv?'Personal to-dos aren’t set up yet (database rules)':'Sync error: '+(err&&err.message||'reload the page'))});
   const once=name=>()=>{if(!seen.has(name)){seen.add(name);S.got++}if(S.got>=3)clearTimeout(timer)};
-  half('projects',S.projects,false,once('projects'));half('tasks',S.tasks,false,once('tasks'));
-  if(myEmail()){half(`private/${myEmail()}/projects`,S.projects,true);half(`private/${myEmail()}/tasks`,S.tasks,true)}})();
+  const watchBag=(bagKey,colRef,priv,first)=>colRef.onSnapshot(snap=>{
+    taskBags.set(bagKey,{p:priv,docs:snap.docs.map(d=>({id:d.id,...d.data(),...(priv?{priv:true}:{})}))});
+    rebuildTasks(priv);first?.();render();if(sheetId&&!S.tasks.has(sheetId))setTimeout(()=>{if(sheetId&&!S.tasks.has(sheetId))closeSheet()},150)},
+    err=>{toast(priv?'Personal to-dos aren’t set up yet (database rules)':'Sync error: '+(err&&err.message||'reload the page'))});
+  const subTasks=(path,priv,first)=>{const col=db.collection(path);
+    if(typeof col.where!=='function'){allDoneLoaded=true;return half(path,S.tasks,priv,first)}
+    const recent=Date.now()-14*864e5;
+    watchBag(path+':open',col.where('stage','!=','done'),priv,first);
+    watchBag(path+':done',col.where('completedAt','>=',recent),priv)};
+  loadAllDone=()=>{if(allDoneLoaded)return;allDoneLoaded=true;
+    const add=p=>watchBag(p+':all',db.collection(p).where('stage','==','done'),p.startsWith('private/'));
+    add('tasks');if(myEmail())add(`private/${myEmail()}/tasks`)};
+  half('projects',S.projects,false,once('projects'));subTasks('tasks',false,once('tasks'));
+  if(myEmail()){half(`private/${myEmail()}/projects`,S.projects,true);subTasks(`private/${myEmail()}/tasks`,true)}})();
 }
 </script>
 </body>

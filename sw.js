@@ -1,5 +1,7 @@
 // Service Worker for Home chores: offline app-shell caching + Web Push notifications.
-const CACHE = 'chores-v3';
+const CACHE = 'chores-v4';
+const SDK_CACHE = 'chores-sdk-v1';
+const FB_VER = '10.12.2';
 const SHELL = [
   './',
   './index.html',
@@ -10,23 +12,51 @@ const SHELL = [
   './icon-512.png',
   './icon.svg'
 ];
+const SDK_URLS = [
+  `https://www.gstatic.com/firebasejs/${FB_VER}/firebase-app.js`,
+  `https://www.gstatic.com/firebasejs/${FB_VER}/firebase-auth.js`,
+  `https://www.gstatic.com/firebasejs/${FB_VER}/firebase-firestore.js`
+];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil(
+    Promise.all([
+      caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))),
+      // Pre-warm core Firebase SDK entrypoints (best-effort so offline/flaky installs still succeed).
+      caches.open(SDK_CACHE).then((c) => Promise.allSettled(SDK_URLS.map((u) => c.add(u))))
+    ]).then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== SDK_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
+const isCacheableAsset = (url) =>
+  (url.origin === 'https://www.gstatic.com' && url.pathname.startsWith('/firebasejs/')) ||
+  url.origin === 'https://fonts.googleapis.com' ||
+  url.origin === 'https://fonts.gstatic.com';
+
 // Network-first for same-origin GETs so GitHub Pages updates appear immediately, falling back to cache offline.
+// Cache-first for immutable versioned Firebase SDK modules and Google Fonts so the PWA boots offline.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
+  if (isCacheableAsset(url)) {
+    e.respondWith(
+      caches.open(SDK_CACHE).then((c) =>
+        c.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
+          if (res && (res.ok || res.type === 'opaque')) c.put(e.request, res.clone());
+          return res;
+        }))
+      )
+    );
+    return;
+  }
   if (url.origin !== self.location.origin) return;
   e.respondWith(
     // no-cache: always check for a newer copy, so the page and its scripts never get out of step.

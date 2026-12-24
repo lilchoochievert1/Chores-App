@@ -53,9 +53,7 @@ exports.onTaskWritten = onDocumentWritten('tasks/{taskId}', async (event) => {
 exports.dailyChoreDigest = onSchedule({ schedule: 'every 5 minutes', timeZone: 'America/Los_Angeles' }, async () => {
   const now = nowNaive();
   const today = ymdOf(now);
-  const [devSnap, peopleSnap] = await Promise.all([db.collection('devices').get(), db.collection('people').get()]);
-  if (devSnap.empty) return;
-
+  const peopleSnap = await db.collection('people').get();
   const due = peopleSnap.docs.filter((d) => {
     const { digest, digestSent } = d.data();
     if (digest === 'off') return false;
@@ -65,9 +63,14 @@ exports.dailyChoreDigest = onSchedule({ schedule: 'every 5 minutes', timeZone: '
   });
   if (!due.length) return;
 
+  const devSnap = await db.collection('devices').get();
+  if (devSnap.empty) return;
+
+  const onlyOpen = (c) => c.where('stage', '!=', 'done');
   const isOpen = (t) => t.stage !== 'done' && t.due && t.due <= today;
-  const open = (await db.collection('tasks').get()).docs.map((d) => d.data()).filter(isOpen);
-  const own = (await privateTasks()).map(({ doc, owner }) => ({ ...doc.data(), owner })).filter(isOpen);
+  const [taskSnap, ownRaw] = await Promise.all([onlyOpen(db.collection('tasks')).get(), privateTasks(onlyOpen)]);
+  const open = taskSnap.docs.map((d) => d.data()).filter(isOpen);
+  const own = ownRaw.map(({ doc, owner }) => ({ ...doc.data(), owner })).filter(isOpen);
 
   for (const person of due) {
     await person.ref.update({ digestSent: `${today}T${person.data().digest || '08:30'}` });
@@ -158,7 +161,7 @@ exports.voice = require('./voice').voice;
 // A timed repeating chore that was never checked off would stop its series (the next copy is only made
 // on check-off). Once the next date arrives, mark the old one missed and create the next.
 async function rollMissedIn(col, today) {
-  const all = (await col.get()).docs.map((doc) => ({ doc, t: doc.data() }));
+  const all = (await col.where('stage', '!=', 'done').get()).docs.map((doc) => ({ doc, t: doc.data() }));
   for (const { doc, t } of all) {
     if (t.stage === 'done' || !t.repeat || !t.time || !t.due || t.due >= today) continue;
     let next = nextDue(t.due, t.repeat);

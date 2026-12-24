@@ -48,12 +48,18 @@ async function start() {
   const denied = (u) => show(card('No access', `You’re signed in as <b>${esc(u.email)}</b>, which isn’t on this household’s list.`, '<button id="gOut" class="gbtn">Use another account</button>'));
 
   const wrap = (s) => ({ docs: s.docs.map(d => ({ id: d.id, exists: true, data: () => d.data() })), metadata: s.metadata });
-  const api = {
-    collection: (name) => ({
-      onSnapshot: (next, err) => F.onSnapshot(F.collection(fs, name), { includeMetadataChanges: false },
+  const mkCol = (name, cs = []) => {
+    const ref = () => cs.length ? F.query(F.collection(fs, name), ...cs) : F.collection(fs, name);
+    return {
+      where: (f, op, v) => mkCol(name, [...cs, F.where(f, op, v)]),
+      get: () => F.getDocs(ref()).then(wrap),
+      onSnapshot: (next, err) => F.onSnapshot(ref(), { includeMetadataChanges: false },
         s => next(wrap(s)),
         e => { if (e.code === 'permission-denied' && auth.currentUser && !name.startsWith('private/')) denied(auth.currentUser); err && err(e); })
-    }),
+    };
+  };
+  const api = {
+    collection: (name) => mkCol(name),
     // Move a document in one atomic write, so it can't be lost or doubled halfway.
     move: (from, to, data) => { const b = F.writeBatch(fs); b.set(F.doc(fs, to), data); b.delete(F.doc(fs, from)); return b.commit(); },
     doc: (path) => {

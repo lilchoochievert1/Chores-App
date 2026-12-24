@@ -240,7 +240,10 @@ function render(){renderScope();renderTop();renderFilters();renderQuick();
   if(!S.db){m.innerHTML=S.ok===null?`<div class="msg">Can’t reach the database yet. Check your connection; this page will update when it connects.</div>`:`<div class="msg">Loading your chores…</div>`;return}
   if(S.got<3){m.innerHTML='<div class="msg">Loading your chores…</div>';return}
   if(!S.people.size){m.innerHTML=setupHTML();return}
-  const nt=all?tidyItems().length:0,sw=all?`<div class="vrow"><div class="tabs vsw" role="group" aria-label="Layout"><a href="#list" class="${v==='list'?'on':''}">List</a><a href="#board" class="${v==='board'?'on':''}">Board</a></div>${nt?`<button type="button" class="chip-f tidyb" data-tidy>🧹 Tidy up · ${nt}</button>`:''}</div>`:'';
+  const nt=all?tidyItems().length:0;
+  const dl=S.sort==='priority'?(S.rev?'Lowest first ↑':'Highest first ↓'):(S.rev?'Latest first ↑':'Soonest first ↓');
+  const sortCtrl=v==='list'?`<div class="seg"><button type="button" data-sort="priority" class="${S.sort==='priority'?'on':''}">Important</button><button type="button" data-sort="date" class="${S.sort!=='priority'?'on':''}">Date</button></div><button type="button" class="nb sm" data-dir aria-label="${esc(dl)}" title="${esc(dl)}">${S.rev?'↑':'↓'}</button><button type="button" class="chip-f sm ${S.grp==='cat'?'on':''}" data-grp aria-pressed="${S.grp==='cat'}">By category</button>`:'';
+  const sw=all?`<div class="vrow"><div class="tabs vsw" role="group" aria-label="Layout"><a href="#list" class="${v==='list'?'on':''}">List</a><a href="#board" class="${v==='board'?'on':''}">Board</a></div>${sortCtrl}${nt?`<button type="button" class="chip-f sm tidyb" data-tidy>🧹 Tidy up · ${nt}</button>`:''}</div>`:'';
   m.innerHTML=sw+(v==='calendar'?calHTML():v==='board'?boardHTML():v==='today'?todayHTML():listHTML());openLink();}
 function renderTop(){{const me=person(S.me),b=$('#meBtn2');b.textContent=me?(me.name||'?').trim().charAt(0).toUpperCase():'?';b.classList.toggle('me',!!me);b.style.setProperty('--c',me?.color||'');b.setAttribute('aria-label',me?'You are '+me.name+'. Change':'Who are you?')}
   const me=person(S.me);$('#meBtn').textContent=me?'I’m '+me.name:'Who are you?';
@@ -267,8 +270,7 @@ function renderFilters(){
 function metaHTML(t,showProj,inToday){const ws=whoL(t).map(person).filter(Boolean),pj=proj(t.projectId);const bits=[];
   if(each(t)&&!stepsOf(t).length&&t.stage!=='done'&&slots(t).length<2)bits.push(ws.map(p=>{const on=(t.doneBy||[]).includes(p.id);return `<button type="button" class="slot ${on?'on':''}" data-by="${esc(t.id)}:${esc(p.id)}" aria-pressed="${on}" style="border-color:${esc(p.color)}">${esc(p.name)}</button>`}).join(''));
   else if(t.priv){if(S.pmode==='mixed')bits.push('<span>🔒 Personal</span>')}
-  else if(isEither(t))bits.push('<span>Either</span>');
-  else bits.push(ws.length?ws.map(p=>`<span class="who" style="--c:${esc(p.color)}">${esc(p.name)}</span>`).join(''):'<span>Unassigned</span>');
+  else if(!isEither(t)&&ws.length)bits.push(ws.map(p=>`<span class="who" style="--c:${esc(p.color)}">${esc(p.name)}</span>`).join(''));
   if(showProj&&pj)bits.push(emo(pj)?`<span title="${esc(pj.name)}" aria-label="${esc(pj.name)}">${esc(emo(pj))}</span>`:`<span class="pj" style="--c:${esc(pj.color)}">${esc(pj.name)}</span>`);
   if(t.missed)bits.push('<span class="od">Missed</span>');
   if(inToday&&t.due===today()){if(t.time)bits.push(`<span>${esc(fmtTime(t.time))}</span>`)}
@@ -284,32 +286,30 @@ function progress(t){const sl=slots(t),pp=whoL(t),st=stepsOf(t);if(st.length)ret
   if(each(t)){const n=pp.filter(x=>(t.doneBy||[]).includes(x)).length;return{n,of:pp.length}}return null}
 function rowHTML(t,showProj,inToday){const l=lvl(t);const pg=t.stage!=='done'&&progress(t);
   const lab=t.stage==='done'?'Mark not done':pg&&pg.step?'Check off '+pg.step.title:pg&&pg.next?'Check off '+slName(pg.next).toLowerCase():pg?'Mark done for you':'Mark done';
-  return `<div class="row ${t.stage==='done'?'done':''}" data-open="${esc(t.id)}"><button class="chk ${pg&&pg.n?'part':''}" ${pg?`style="--p:${pg.n/pg.of}"`:''} data-toggle="${esc(t.id)}" aria-label="${esc(lab)}"></button><div class="rt"><div class="tt">${esc(t.title)}</div><div class="meta">${metaHTML(t,showProj,inToday)}</div></div>${l>2?`<span class="pri p${l}">${PR[l]}</span>`:''}</div>`}
-function doneBox(items,label){if(!items.length)return'';return `<details class="donebox" id="t-done" data-donebox ${S.doneOpen?'open':''}><summary>${label} (${items.length})</summary>${items.map(t=>rowHTML(t,true)).join('')}</details>`}
+  const m=metaHTML(t,showProj,inToday);
+  return `<div class="row ${t.stage==='done'?'done':''}" data-open="${esc(t.id)}"><button class="chk ${pg&&pg.n?'part':''}" ${pg?`style="--p:${pg.n/pg.of}"`:''} data-toggle="${esc(t.id)}" aria-label="${esc(lab)}"></button><div class="rt"><div class="tt">${esc(t.title)}</div>${m?`<div class="meta">${m}</div>`:''}</div>${l>2?`<span class="pri p${l}">${PR[l]}</span>`:''}</div>`}
+function doneBox(items,label){if(!items.length)return'';return `<details class="donebox" id="t-done" data-donebox ${S.doneOpen?'open':''}><summary>${label} (${items.length})</summary><div class="rcard">${items.map(t=>rowHTML(t,true)).join('')}</div></details>`}
 // Routines stay out of the way until they're due. Calendar, search and "Recurring only" still show them.
 const tucked=t=>!S.upcoming&&!S.rec&&!S.q&&!!t.repeat&&t.due>today()&&(t.stage||'todo')==='todo';
 const current=()=>visible().filter(t=>!tucked(t));
 function listHTML(){const all=current().sort(cmp),ts=all.filter(t=>t.stage!=='done'),dn=all.filter(t=>t.stage==='done').sort((a,b)=>(b.completedAt||0)-(a.completedAt||0));
-  const dl=S.sort==='priority'?(S.rev?'Lowest first ↑':'Highest first ↓'):(S.rev?'Latest first ↑':'Soonest first ↓');
-  const head=`<div class="lh"><div class="seg"><button type="button" data-sort="priority" class="${S.sort==='priority'?'on':''}">Important</button><button type="button" data-sort="date" class="${S.sort!=='priority'?'on':''}">Date</button></div><button type="button" class="nb sm" data-dir aria-label="${esc(dl)}" title="${esc(dl)}">${S.rev?'↑':'↓'}</button><button type="button" class="chip-f sm ${S.grp==='cat'?'on':''}" data-grp aria-pressed="${S.grp==='cat'}">Group by category</button></div>`;
-  if(!ts.length)return head+`<div class="msg">${dn.length?'Everything here is done.':S.tasks.size?'Nothing matches these filters.':'No chores yet. Add the first one above.'}</div>`+doneBox(dn,'Done');
+  if(!ts.length)return `<div class="msg">${dn.length?'Everything here is done.':S.tasks.size?'Nothing matches these filters.':'No chores yet. Add the first one above.'}</div>`+doneBox(dn,'Done');
   const byCat=S.grp==='cat';let groups;
   if(byCat){const m=new Map();for(const t of ts){const p=proj(t.projectId),k=p?p.id:'';if(!m.has(k))m.set(k,{name:p?catName(p):'No category',c:p?p.color:'var(--line)',items:[]});m.get(k).items.push(t)}groups=[...m.values()]}
   else{const td=today(),m=new Map();
     const key=S.sort==='priority'?t=>{if(overdue(t))return['Overdue','var(--red)'];const l=lvl(t);return[PR[l],PRC[l]]}
       :t=>!t.due?['No date','var(--line)']:t.due<td?['Overdue','var(--red)']:t.due===td?['Today','var(--ink)']:t.due===addDays(td,1)?['Tomorrow','#3b82f6']:t.due<=addDays(td,7)?['Next 7 days','#64748b']:['Later','#9a958a'];
     for(const t of ts){const [n,c]=key(t);if(!m.has(n))m.set(n,{name:n,c,items:[]});m.get(n).items.push(t)}groups=[...m.values()];if(S.sort==='priority'&&!S.rev)groups.sort((a,b)=>(b.name==='Overdue')-(a.name==='Overdue'))}
-  return head+groups.filter(g=>g.items.length).map(g=>`<section class="grp"><h2><i style="--c:${esc(g.c)}"></i>${esc(g.name)} <span>${g.items.length}</span></h2>${g.items.map(t=>rowHTML(t,!byCat)).join('')}</section>`).join('')+doneBox(dn,'Done')}
+  return groups.filter(g=>g.items.length).map(g=>`<section class="grp"><h2><i style="--c:${esc(g.c)}"></i>${esc(g.name)} <span>${g.items.length}</span></h2><div class="rcard">${g.items.map(t=>rowHTML(t,!byCat)).join('')}</div></section>`).join('')+doneBox(dn,'Done')}
 function todayHTML(){const td=today(),all=current(),open=all.filter(t=>t.stage!=='done');
   const od=open.filter(overdue).sort(cmp),now=open.filter(t=>t.due===td).sort(cmp),soon=open.filter(t=>t.due>td&&t.due<=addDays(td,3)).sort(cmp);
   const doneT=all.filter(t=>t.stage==='done'&&!t.missed&&t.completedAt&&ymd(new Date(t.completedAt))===td);
-  const scope=S.who.size?'Filtered':'Everyone';
-  const sec=(cls,title,items,empty,id)=>`<section class="tsec ${cls}" id="${id}"><h2>${title} <span>${items.length}</span></h2>${items.length?items.map(t=>rowHTML(t,true,id==='t-today')).join(''):`<div class="meta">${empty}</div>`}</section>`;
+  const sec=(cls,title,items,empty,id)=>`<section class="tsec ${cls}" id="${id}"><h2>${title} <span>${items.length}</span></h2>${items.length?`<div class="rcard">${items.map(t=>rowHTML(t,true,id==='t-today')).join('')}</div>`:`<div class="meta">${empty}</div>`}</section>`;
   const wk=Date.now()-7*864e5,cnt={};for(const t of S.tasks.values())if(!t.priv&&!t.missed&&t.stage==='done'&&(t.completedAt||0)>=wk){const sb=Object.values(t.slotsBy||{}),stp=stepsOf(t).map(x=>x.by).filter(Boolean),by=stp.length?stp:sb.length?sb:(t.completedBy&&t.completedBy.length)?t.completedBy:whoL(t);by.forEach(p=>cnt[p]=(cnt[p]||0)+1)}
   const max=Math.max(1,...Object.values(cnt));
   const tally=peopleL().map(p=>`<div><span>${esc(p.name)}</span><i style="--c:${esc(p.color)};width:${Math.max(4,Math.round((cnt[p.id]||0)/max*100))}%"></i><em>${cnt[p.id]||0}</em></div>`).join('');
-  const tile=(k,n,l,c)=>`<button type="button" class="${c}" data-jump="${k}" aria-label="${n} ${l}, show">${'<b>'+n+'</b>'}<span>${l}</span></button>`;
-  return `<div class="hero">${tile('t-od',od.length,'Overdue',od.length?'o':'')}${tile('t-today',now.length,'Today','')}${tile('t-done',doneT.length,'Done','')}${tile('t-soon',soon.length,'Soon','')}</div>
+  const tile=(k,n,l,c)=>`<button type="button" class="${c}" data-jump="${k}" aria-label="${n} ${l}, show"><b>${n}</b><span>${l}</span></button>`;
+  return `<div class="hero">${od.length?tile('t-od',od.length,'overdue','o'):''}${tile('t-today',now.length,'today','')}${tile('t-soon',soon.length,'soon','')}${tile('t-done',doneT.length,'done','')}</div>
   ${od.length?sec('od','Overdue',od,'','t-od'):''}${sec('','Today',now,'Nothing due today. Nice.','t-today')}${sec('','Coming up',soon,'Nothing in the next 3 days.','t-soon')}
   ${doneT.length?'':'<div id="t-done"></div>'}${doneBox(doneT.sort((a,b)=>(b.completedAt||0)-(a.completedAt||0)),'Done today')}
   ${S.pmode!=='mixed'&&S.scope==='mine'?'':`<section class="tsec"><h2>Done in the last 7 days</h2><div class="tal">${tally}</div></section>`}`}
@@ -329,8 +329,8 @@ function calHTML(){
   const title=wk?`${ws.toLocaleDateString(undefined,{month:'short',day:'numeric'})} – ${we.toLocaleDateString(undefined,{month:ws.getMonth()===we.getMonth()?undefined:'short',day:'numeric'})}`:first.toLocaleDateString(undefined,{month:'long',year:'numeric'});
   return `<div class="calh"><div class="seg calm"><button type="button" data-cal="month" class="${wk?'':'on'}">Month</button><button type="button" data-cal="week" class="${wk?'on':''}">Week</button></div><h2>${esc(title)}</h2><button class="nb" data-mon="-1" aria-label="Previous month">‹</button><button class="nb" data-mon="0">Today</button><button class="nb" data-mon="1" aria-label="Next month">›</button></div>
   ${wk?weekHTML(byDay,td):`<div class="cal">${cells}</div>`}
-  ${wk?'':`<div class="agenda"><h3>${esc(dueLabel({due:S.sel}))}</h3>${sel.length?sel.map(t=>rowHTML(t,true).replace('class="row','data-drag="'+esc(t.id)+'" class="row')).join(''):'<div class="meta">Nothing due. Tap a day, then add a chore above to schedule it there.</div>'}</div>`}
-  <div class="tray" data-drop="date:"><h3>Unscheduled · drag onto a day</h3><div class="tw">${un.sort(cmp).map(chipHTML).join('')||'<span class="meta">Every open chore has a date.</span>'}</div></div>`}
+  ${wk?'':`<div class="agenda"><h3>${esc(dueLabel({due:S.sel}))}</h3>${sel.length?`<div class="rcard">${sel.map(t=>rowHTML(t,true).replace('class="row','data-drag="'+esc(t.id)+'" class="row')).join('')}</div>`:'<div class="meta">Nothing due. Tap a day, then add a chore above to schedule it there.</div>'}</div>`}
+  <details class="fold tray-fold" data-drop="date:"><summary>Unscheduled <span>${un.length?`${un.length} · drag onto a day`:'None'}</span></summary><div class="tw">${un.sort(cmp).map(chipHTML).join('')||'<span class="meta">Every open chore has a date.</span>'}</div></details>`}
 // Shared chores (Either or Both) get both people's colours.
 const mixOf=t=>{if(t.priv||!(isEither(t)||whoL(t).length>1))return null;const c=(isEither(t)?peopleL():whoL(t).map(person).filter(Boolean)).map(p=>p.color);return c.length>1?c:null};
 function chipHTML(t){const m=mixOf(t);return `<div class="ch ${m?'mix':''} ${overdue(t)?'od':''} ${t.stage==='done'?'dn2':''}" style="--c:${esc(m?m[0]:pcol(t))}${m?';--c2:'+esc(m[1]):''}" data-drag="${esc(t.id)}" data-open="${esc(t.id)}" title="${esc(t.title)}">${esc(t.title)}</div>`}

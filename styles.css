@@ -305,3 +305,21 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
 .tfoot .del{border:0;padding:0 10px;min-height:38px;font-size:14px}
 .tfoot .del.arm{background:var(--red);color:#fff}
 .tfoot .pill{border-color:var(--line);color:var(--mut);min-height:38px;font-size:14px;padding:4px 12px}
+.rcard{border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:var(--sh);overflow:hidden}
+.rcard .row{border:0;border-radius:0;box-shadow:none;margin:0;padding:11px 14px;background:transparent}
+.rcard .row+.row{border-top:1px solid var(--line)}
+.rcard .row:hover{background:color-mix(in srgb,var(--soft) 55%,var(--card))}
+.tsec h2,.grp h2{margin:0 0 8px 2px;font-size:14px;letter-spacing:.01em}
+.hero{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:14px}
+.hero::-webkit-scrollbar{display:none}
+.hero button{flex:none;display:inline-flex;align-items:baseline;gap:5px;padding:7px 12px!important;border-radius:999px;background:var(--card);border:1px solid var(--line);box-shadow:none;min-height:36px}
+.hero b,.hero .o b{display:inline;font-size:15px;line-height:1;font-weight:800}
+.hero span{font-size:13px!important;color:var(--mut);font-weight:600}
+.hero button.o{background:color-mix(in srgb,var(--red) 10%,var(--card));border-color:color-mix(in srgb,var(--red) 40%,var(--line))}
+.hero button.o span{color:var(--red)}
+.vrow{gap:8px;margin-bottom:12px}
+.vrow .seg{flex:none;flex-wrap:nowrap}.vrow .seg button{min-height:36px;padding:0 11px;font-size:14px}
+.vrow .tidyb{margin-left:auto}
+.tray-fold{margin-top:16px;border-style:dashed}
+.tray-fold>summary{font-size:14px;color:var(--mut)}
+.tray-fold .tw{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 12px}

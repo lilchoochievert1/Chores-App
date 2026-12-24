@@ -173,10 +173,24 @@ exports.widget = onRequest({ maxInstances: 2 }, async (req, res) => {
   const today = dayOf(Date.now());
 
   if (req.method === 'POST') {
-    const { id, priv, action } = req.body || {};
-    if (typeof id !== 'string' || !id || id.includes('/') || !['check', 'uncheck'].includes(action)) return void res.status(400).json({ error: 'Bad request.' });
+    const { id, priv, action, title } = req.body || {};
     const col = db.collection(priv === true ? `private/${who.email}/tasks` : 'tasks');
-    await toggle(db, col, id, action, who.personId, today);
+    if (action === 'add') {
+      const clean = typeof title === 'string' ? title.trim().slice(0, 140) : '';
+      if (!clean) return void res.status(400).json({ error: 'Give the chore a name.' });
+      const me = who.personId || '';
+      const nid = crypto.randomBytes(10).toString('hex');
+      await col.doc(nid).set({
+        title: clean, notes: '', projectId: '',
+        assignees: priv === true || !me ? [] : [me], assignee: priv === true ? '' : me,
+        createdBy: me, stage: 'todo', due: today, time: '', repeat: '',
+        votes: me ? { [me]: 2 } : {},
+        sortOrder: Date.now(), createdAt: Date.now(), completedAt: null,
+      });
+    } else {
+      if (typeof id !== 'string' || !id || id.includes('/') || !['check', 'uncheck'].includes(action)) return void res.status(400).json({ error: 'Bad request.' });
+      await toggle(db, col, id, action, who.personId, today);
+    }
   }
   res.json(await feed(db, who, today));
 });

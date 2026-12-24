@@ -36,6 +36,7 @@ struct Feed: Codable { let sections: [Sect] }
     @Published var sections: [Sect] = []
     @Published var note = ""
     @Published var at = ""
+    @Published var adding = false
     var connected: Bool { !readKey().isEmpty }
     var count: Int { sections.filter { $0.title == "Overdue" || $0.title == "Today" }.flatMap { $0.items }.filter { $0.check != "done" }.count }
 
@@ -70,6 +71,15 @@ struct Feed: Codable { let sections: [Sect] }
             sections[s].items[i].check = want == "check" ? "done" : "open"; sections[s].items[i].busy = true } }
         Task { await load(post: ["id": it.id, "priv": it.priv, "action": want], fallback: before) }
     }
+
+    func add(_ title: String) async -> Bool {
+        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, !adding else { return false }
+        adding = true
+        await load(post: ["action": "add", "title": clean, "priv": false])
+        adding = false
+        return note.isEmpty
+    }
 }
 
 struct Row: View {
@@ -101,7 +111,12 @@ struct Row: View {
 
 struct TodayView: View {
     @ObservedObject var s: Store
+    @State private var draft = ""
     var flat = false // only for the PNG test render, which can't draw scroll views
+    private func submit() {
+        let text = draft
+        Task { if await s.add(text) { draft = "" } }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -110,6 +125,15 @@ struct TodayView: View {
                 Text(s.at).font(.caption).foregroundStyle(.secondary)
                 Button { Task { await s.load() } } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.plain).help("Refresh")
             }.padding(12)
+            if !flat && s.connected {
+                HStack(spacing: 6) {
+                    TextField("Add a chore for today…", text: $draft)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { submit() }
+                    Button("Add") { submit() }
+                        .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || s.adding)
+                }.padding(.horizontal, 12).padding(.bottom, 8)
+            }
             if !s.note.isEmpty { Text(s.note).font(.callout).foregroundStyle(.secondary).padding(.horizontal, 12).padding(.bottom, 6) }
             let list = Group {
                 VStack(alignment: .leading, spacing: 6) {

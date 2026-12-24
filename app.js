@@ -183,28 +183,6 @@ document.addEventListener('focusout',e=>{if(e.target.id==='qTime'||e.target.id==
    say((who.length>1?(c.mode==='each'?'Both of you check it off. ':'Either of you can check it off. '):'')+'Check the details, then tap '+(S.layout==='fab'&&matchMedia('(max-width:600px)').matches?'Save':'Add')+'.');
   }catch(e){say(e&&e.message||'Voice didn’t work. Try again.')}
   mic.disabled=false};
- // Instant keyword matching while you talk; Claude does the careful pass when you stop.
- const live=heard=>{
-  const t=' '+heard.toLowerCase().replace(/[’']s\b/g,'').replace(/[^a-z0-9: ]+/g,' ')+' ';const has=re=>re.test(t);
-  const ppl=peopleL(),d={...freshDraft()};
-  let who=ppl.filter(p=>t.includes(' '+p.name.toLowerCase()+' ')).map(p=>p.id);
-  if(has(/ (both|we|us) /))who=ppl.map(p=>p.id);else if(has(/ (me|i) /)&&S.me&&!who.includes(S.me))who.push(S.me);
-  d.assignee=who;
-  if(who.length>1){if(has(/ (each|separately) /))d.mode='each';else d.assignee=[]}
-  const day=t.match(/ (today|tonight|tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|saturday) /);
-  if(day)d.due=day[1]==='tonight'?today():dateWord(day[1])||'';
-  else if(has(/ next week /))d.due=datePresets()[4][0];else if(has(/ this weekend /))d.due=datePresets()[3][0];
-  const clock=t.match(/ at (\d{1,2})(?::(\d\d))? ?(a ?m|p ?m)? /);
-  if(clock){let h=+clock[1]%24;const ap=(clock[3]||'')[0];if(ap==='p'&&h<12)h+=12;if(ap==='a'&&h===12)h=0;d.time=String(h).padStart(2,'0')+':'+(clock[2]||'00')}
-  else d.time=Object.keys(TW).filter(w=>t.includes(' '+w+' ')||w==='night'&&has(/ tonight /)).join(',');
-  const wd=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'].map((w,i)=>has(new RegExp(' (every|and) '+w+' | '+w+'s '))?i:-1).filter(i=>i>=0);
-  d.repeat=wd.length?'days:'+wd.join(','):has(/ weekdays /)?'weekdays':has(/ weekends /)?'weekends':has(/ (daily|every ?day|every (morning|afternoon|evening|night)) /)?'daily':has(/ every other week /)?'biweekly':has(/ (weekly|every week) /)?'weekly':has(/ (monthly|every month) /)?'monthly':'';
-  d.pr=has(/ urgent /)?4:has(/ high priority /)?3:has(/ low priority /)?1:0;
-  const cat=[...S.projects.values()].filter(p=>!p.archived&&(myEmail()||!p.priv)).find(p=>p.name.toLowerCase().split(/\s+/).some(w=>w.length>2&&t.includes(' '+w+' ')));
-  d.priv=!!(cat?.priv||has(/ (personal|private) /));d.projectId=cat?.id||'';
-  if(S.pmode!=='mixed')S.scope=d.priv?'mine':'home';
-  const rel=relative(heard);if(rel)Object.assign(d,rel,{remind:0});
-  S.draft=d;inp.value=tidy(heard);S.qOpen=true;S.drawer=true;render()};
  const listen=()=>{
   if(!SR){inp.focus();return say('Use your keyboard’s microphone: say what, who, when, how often. Then tap 🎤.')}
   let heard='',base='',quiet,want=true,failed=false;
@@ -215,7 +193,7 @@ document.addEventListener('focusout',e=>{if(e.target.id==='qTime'||e.target.id==
   const finish=()=>{clearTimeout(quiet);rec=null;mic.classList.remove('on');mic.textContent=idle;
    if(failed)return;if(heard)fill(heard);else say('Didn’t catch that. Tap 🎤 to try again.')};
   const session=()=>{rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;rec.continuous=true;
-   rec.onresult=e=>{heard=fixNames((base+' '+[...e.results].map(r=>r[0].transcript).join(' ')).replace(/\s+/g,' ').trim());say('Listening… take your time, then tap ✓.');live(heard);arm()};
+   rec.onresult=e=>{heard=fixNames((base+' '+[...e.results].map(r=>r[0].transcript).join(' ')).replace(/\s+/g,' ').trim());inp.value=heard;say('Listening… “'+heard+'” — tap ✓ when done.');arm()};
    rec.onerror=e=>{if(e.error!=='no-speech'&&e.error!=='aborted'){want=false;if(!heard){failed=true;inp.focus();say('Couldn’t listen. Use your keyboard’s microphone, then tap 🎤.')}}};
    // Phones end a session at every pause, so start another one until you say you're done.
    rec.onend=()=>{if(want){base=heard;try{session();return}catch(_){}}finish()};
@@ -406,45 +384,65 @@ ov.addEventListener('click',e=>{if(e.target===ov)closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!ov.hidden)closeSheet()});
 function opts(list,sel,blank){return (blank?`<option value="">${blank}</option>`:'')+list.map(([v,n])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(n)}</option>`).join('')}
 function pickHTML(pid,items,sel){return `<div class="seg pk" id="${pid}">${items.map(([v,n,c])=>`<button type="button" data-pv="${esc(v)}" style="--c:${esc(c)}" class="${v===sel?'on':''}" aria-pressed="${v===sel}"><i></i>${esc(n)}</button>`).join('')}</div>`}
+function unnestStep(t,sid){const st=stepsOf(t),x=st.find(s=>s.id===sid);if(!x||!S.db)return;
+  const nid=uid(),nt={id:nid,title:x.title,notes:'',projectId:t.projectId||'',...(t.priv?{priv:true}:{}),...asg(t.priv?[]:(x.who?[x.who]:[])),createdBy:S.me||t.createdBy||'',stage:x.done?'done':'todo',due:t.due||'',time:'',repeat:'',votes:S.me?{[S.me]:2}:{},sortOrder:Date.now(),createdAt:Date.now(),completedAt:x.done?Date.now():null,...(x.done&&x.by?{completedBy:[x.by]}:{})};
+  create(nt);setSteps(t,st.filter(s=>s.id!==sid));
+  toast('Moved “'+x.title+'” out as its own chore',()=>{const cur=S.tasks.get(t.id),path=pathOf('tasks',nt);S.tasks.delete(nid);chain(nid,()=>S.db.doc(path).delete());if(cur)setSteps(cur,st)})}
 function openTask(id){const t=S.tasks.get(id);if(!t)return;sheetId=id;
   const ppl=peopleL(true).filter(p=>!p.archived||whoL(t).includes(p.id));const r=t.repeat||'';const preset=REP.some(x=>x[0]===r&&x[0]!=='custom');
-  let cn=1,cu='w',cd=[];if(r.startsWith('every:')){const s=r.split(':');cn=+s[1]||1;cu=s[2]||'w'}else if(r.startsWith('days:'))cd=r.slice(5).split(',').map(Number);
+  let cn=1,cu='w',cd=[];if(r.startsWith('every:')){const s=r.split(':');cn=+s[1]||1;cu=s[2]||'w'}else if(r.startsWith('days:'))cd=r.slice(5).split(',').filter(Boolean).map(Number);
   const tm=t.time||'';const exact=isClock(tm);const [t1,t2]=exact?tm.split(','):[];
   const projs=[...S.projects.values()].filter(p=>!!p.priv===!!t.priv&&(!p.archived||p.id===t.projectId)).sort(byName);
+  const stCount=stepsOf(t).length;
+  const sumSteps=c=>{const s=stepsOf(c);return s.length?`${s.filter(x=>x.done).length}/${s.length} done`:'None'};
+  const sumTime=c=>{if(!c.time)return'Any time';const rm=remOf(c),rl=REM.find(x=>x[0]===rm)?.[1]||'';return fmtTime(c.time)+(rm>=0&&rl?' · '+rl:'')};
+  const sumRep=c=>c.repeat?repLabel(c.repeat):'Off';
+  const sumPri=c=>PR[lvl(c)]||'Normal';
+  const sumNotes=c=>{const n=(c.notes||'').trim();return n?(n.length>36?n.slice(0,36)+'…':n):'Add…'};
   sh.innerHTML=`<h2><span>Chore</span><button class="x" data-close aria-label="Close">×</button></h2>
   <label class="f"><span>Title</span><input id="fTitle" value="${esc(t.title)}"></label>
   <div class="f"><span>Stage</span><div class="seg" id="fStage">${STAGES.map(([k,n])=>`<button type="button" data-st="${k}" style="--c:${STC[k]}" class="${(t.stage||'todo')===k?'on':''}">${n}</button>`).join('')}</div></div>
   <label class="f" id="fWaitF" ${t.stage==='blocked'?'':'hidden'}><span>Waiting on</span><input id="fWait" value="${esc(t.waiting||'')}" placeholder="e.g. landlord, a part, payday"></label>
   ${myEmail()?`<div class="f"><span>Where</span><div class="seg" id="fWhere"><button type="button" data-wh="home" class="${t.priv?'':'on'}">Home</button><button type="button" data-wh="mine" class="${t.priv?'on':''}">🔒 Personal</button></div></div>`:''}
   <div class="f" ${t.priv?'hidden':''}><span>Who</span><div class="seg pk" id="fWho">${[...ppl.map(p=>[p.id,p.name,p.color]),['either','Either','#9a958a'],...(peopleL().length>1?[['both','Both','#64748b']]:[])].map(([v,n,c])=>{const on=v===whoKey(t);return `<button type="button" data-pv="${esc(v)}" style="--c:${esc(c)}" class="${on?'on':''}" aria-pressed="${on}"><i></i>${esc(n)}</button>`}).join('')}</div><div class="meta" style="margin-top:4px" id="fWhoH">${whoHint(t)}</div></div>
-  <div class="f"><span>Steps</span><div id="fSteps"></div></div>
+  <div class="f"><span>Due date</span><div class="seg" id="fDueQ">${datePresets().map(([v,n])=>`<button type="button" data-due="${v}" class="${(t.due||'')===v?'on':''}">${n}</button>`).join('')}</div><input type="date" id="fDue" value="${esc(t.due||'')}" aria-label="Or pick a specific date"></div>
   <div class="f"><span>Category</span>${pickHTML('fProj',[...projs.map(p=>[p.id,catName(p),p.color]),['','No category','#9a958a']],proj(t.projectId)?t.projectId:'')}<button type="button" class="nb" data-newcat="task:${esc(id)}" style="justify-self:start;border-style:dashed">+ New category</button></div>
-  <div class="whenbox"><div class="f"><span>Due date</span><div class="seg" id="fDueQ">${datePresets().map(([v,n])=>`<button type="button" data-due="${v}" class="${(t.due||'')===v?'on':''}">${n}</button>`).join('')}</div><input type="date" id="fDue" value="${esc(t.due||'')}" aria-label="Or pick a specific date"></div>
-  <div class="f"><span>Time</span><div class="seg" id="fTm">${[['','Any time'],['morning','Morning'],['afternoon','Afternoon'],['evening','Evening'],['night','Night'],['exact','Exact time']].map(([k,n])=>`<button type="button" data-tm="${k}" class="${(k==='exact'?exact:k===''?!tm:!exact&&tm.split(',').includes(k))?'on':''}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Pick more than one for things like morning and night meds. Each time gets its own check-off.</div>
-    <div id="fTimes" ${exact?'':'hidden'} style="margin-top:6px;display:grid;gap:4px"><input type="time" id="fTime" value="${esc(t1||'')}" aria-label="Exact time"><div class="meta">Second time (optional), for things like 9 AM and 9 PM meds</div><input type="time" id="fTime2" value="${esc(t2||'')}" aria-label="Second time"></div>
-    <div id="fRemF" style="margin-top:8px" ${tm?'':'hidden'}><div class="meta" style="margin-bottom:4px">Reminder</div><div class="seg" id="fRem">${REM.map(([m,n])=>`<button type="button" data-rm="${m}" class="${remOf(t)===m?'on':''}">${n}</button>`).join('')}</div>
-      <div class="meta" style="margin:8px 0 4px">Alert if not checked off after</div><div class="seg" id="fNag">${[[0,'Off'],[30,'30 min'],[60,'1 hr'],[120,'2 hr']].map(([m,n])=>`<button type="button" data-ng="${m}" class="${(t.nag||0)===m?'on':''}">${n}</button>`).join('')}</div></div></div>
-  <div class="f"><span>Repeats</span><select id="fRep">${opts(REP,preset?r:'custom')}</select>
-    <div class="cus" id="fCus" ${!r||preset?'hidden':''}>
-      <div class="cl">Every <input type="number" id="fN" min="1" max="99" value="${cn}" aria-label="Interval"> <select id="fU" aria-label="Unit">${opts([['d','days'],['w','weeks'],['m','months']],cu)}</select></div>
-      <div class="cl">or on these days</div><div class="seg" id="fDays">${DN.map((d,i)=>`<button type="button" data-dw="${i}" class="${cd.includes(i)?'on':''}">${d}</button>`).join('')}</div>
-      <div class="meta">Picking days overrides the interval.</div></div></div></div>
-  <div class="f"><span>${t.priv?'Priority':'Priority votes'}</span>${(t.priv?ppl.filter(p=>p.id===S.me):ppl).map(p=>`<div class="vote"><b>${esc(p.name)}</b><div class="seg">${[1,2,3,4].map(n=>`<button type="button" data-vote="${esc(p.id)}:${n}" style="--c:${PRC[n]}" class="${(t.votes||{})[p.id]===n?'on':''}">${PR[n]}</button>`).join('')}</div></div>`).join('')}</div>
-  <div class="avg" id="fAvg"></div>
-  <label class="f"><span>Notes</span><textarea id="fNotes" placeholder="Optional details">${esc(t.notes||'')}</textarea></label>
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="meta">Added by ${esc(person(t.createdBy)?.name||'someone')}</span><div style="display:flex;gap:8px">${t.due?`<button type="button" class="pill" id="fCal">Add to calendar</button>`:''}<button class="del" id="fDel">Delete</button></div></div>`;
+  <details class="fold" ${stCount?'open':''}><summary>Steps <span id="sSteps">${esc(sumSteps(t))}</span></summary><div class="fold-b"><div class="f"><div id="fSteps"></div></div></div></details>
+  <details class="fold"><summary>Time & reminders <span id="sTime">${esc(sumTime(t))}</span></summary><div class="fold-b">
+    <div class="f"><div class="seg" id="fTm">${[['','Any time'],['morning','Morning'],['afternoon','Afternoon'],['evening','Evening'],['night','Night'],['exact','Exact time']].map(([k,n])=>`<button type="button" data-tm="${k}" class="${(k==='exact'?exact:k===''?!tm:!exact&&tm.split(',').includes(k))?'on':''}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Pick more than one for things like morning and night meds. Each time gets its own check-off.</div>
+      <div id="fTimes" ${exact?'':'hidden'} style="margin-top:6px;display:grid;gap:4px"><input type="time" id="fTime" value="${esc(t1||'')}" aria-label="Exact time"><div class="meta">Second time (optional), for things like 9 AM and 9 PM meds</div><input type="time" id="fTime2" value="${esc(t2||'')}" aria-label="Second time"></div>
+      <div id="fRemF" style="margin-top:8px" ${tm?'':'hidden'}><div class="meta" style="margin-bottom:4px">Reminder</div><div class="seg" id="fRem">${REM.map(([m,n])=>`<button type="button" data-rm="${m}" class="${remOf(t)===m?'on':''}">${n}</button>`).join('')}</div>
+        <div class="meta" style="margin:8px 0 4px">Alert if not checked off after</div><div class="seg" id="fNag">${[[0,'Off'],[30,'30 min'],[60,'1 hr'],[120,'2 hr']].map(([m,n])=>`<button type="button" data-ng="${m}" class="${(t.nag||0)===m?'on':''}">${n}</button>`).join('')}</div></div></div>
+  </div></details>
+  <details class="fold"><summary>Repeats <span id="sRep">${esc(sumRep(t))}</span></summary><div class="fold-b">
+    <div class="f"><select id="fRep">${opts(REP,preset?r:'custom')}</select>
+      <div class="cus" id="fCus" ${!r||preset?'hidden':''}>
+        <div class="cl">Every <input type="number" id="fN" min="1" max="99" value="${cn}" aria-label="Interval"> <select id="fU" aria-label="Unit">${opts([['d','days'],['w','weeks'],['m','months']],cu)}</select></div>
+        <div class="cl">or on these days</div><div class="seg" id="fDays">${DN.map((d,i)=>`<button type="button" data-dw="${i}" class="${cd.includes(i)?'on':''}">${d}</button>`).join('')}</div>
+        <div class="meta">Picking days overrides the interval.</div></div></div>
+  </div></details>
+  <details class="fold"><summary>${t.priv?'Priority':'Priority votes'} <span id="sPri">${esc(sumPri(t))}</span></summary><div class="fold-b">
+    <div class="f">${(t.priv?ppl.filter(p=>p.id===S.me):ppl).map(p=>`<div class="vote"><b>${esc(p.name)}</b><div class="seg">${[1,2,3,4].map(n=>`<button type="button" data-vote="${esc(p.id)}:${n}" style="--c:${PRC[n]}" class="${(t.votes||{})[p.id]===n?'on':''}">${PR[n]}</button>`).join('')}</div></div>`).join('')}</div>
+    <div class="avg" id="fAvg"></div>
+  </div></details>
+  <details class="fold"><summary>Notes <span id="sNotes">${esc(sumNotes(t))}</span></summary><div class="fold-b">
+    <label class="f"><textarea id="fNotes" placeholder="Optional details">${esc(t.notes||'')}</textarea></label>
+  </div></details>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px"><span class="meta">Added by ${esc(person(t.createdBy)?.name||'someone')}</span><div style="display:flex;gap:8px">${t.due?`<button type="button" class="pill" id="fCal">Add to calendar</button>`:''}<button class="del" id="fDel">Delete</button></div></div>`;
   avgLine(t);ov.hidden=false;
   const bind=(sel,ev,fn)=>sh.querySelector(sel).addEventListener(ev,fn);
+  const setSum=(sel,v)=>{const el=sh.querySelector(sel);if(el)el.textContent=v};
   const box=sh.querySelector('#fSteps');
-  const drawSteps=()=>{const c=S.tasks.get(id);if(!c)return;const st=stepsOf(c),nx=nextStep(c);
+  const drawSteps=()=>{const c=S.tasks.get(id);if(!c)return;const st=stepsOf(c),nx=nextStep(c);setSum('#sSteps',sumSteps(c));
     box.innerHTML=(st.length>1?`<div class="seg" style="margin-bottom:6px"><button type="button" data-ord="" class="${c.inOrder?'':'on'}">Any order</button><button type="button" data-ord="1" class="${c.inOrder?'on':''}">In order</button></div>`:'')+
-     st.map((x,i)=>{const wait=c.inOrder&&!x.done&&x.id!==nx?.id;return `<div class="stp ${x.done?'sdone':''} ${wait?'wait':''}" data-sid="${esc(x.id)}"><button type="button" class="stk" data-sk aria-label="${x.done?'Mark not done':'Check off'} ${esc(x.title)}" aria-pressed="${!!x.done}" ${wait?'disabled':''}>${x.done?'✓':''}</button><input type="text" data-stt value="${esc(x.title)}" aria-label="Step">${c.priv?'':`<select data-stw aria-label="Who">${opts(peopleL().map(p=>[p.id,p.name]),x.who||'','Either')}</select>`}<button type="button" data-up aria-label="Move up" ${i?'':'disabled'}>↑</button><button type="button" data-rm-step aria-label="Remove step">×</button></div>`}).join('')+
+     st.map((x,i)=>{const wait=c.inOrder&&!x.done&&x.id!==nx?.id;return `<div class="stp ${x.done?'sdone':''} ${wait?'wait':''}" data-sid="${esc(x.id)}"><button type="button" class="stk" data-sk aria-label="${x.done?'Mark not done':'Check off'} ${esc(x.title)}" aria-pressed="${!!x.done}" ${wait?'disabled':''}>${x.done?'✓':''}</button><input type="text" data-stt value="${esc(x.title)}" aria-label="Step">${c.priv?'':`<select data-stw aria-label="Who">${opts(peopleL().map(p=>[p.id,p.name]),x.who||'','Either')}</select>`}<button type="button" data-up aria-label="Move up" ${i?'':'disabled'}>↑</button><button type="button" data-unnest title="Make standalone chore" aria-label="Make standalone chore">↗</button><button type="button" data-rm-step aria-label="Remove step">×</button></div>`}).join('')+
      `<div class="stp add-step"><input type="text" id="stNew" placeholder="Add a step…" aria-label="New step"><button type="button" id="stAdd">Add</button></div>`};
   const addStep=()=>{const i=box.querySelector('#stNew'),v=i.value.trim();if(!v)return;const c=S.tasks.get(id);setSteps(c,[...stepsOf(c),{id:uid(),title:v,who:'',done:false}]);drawSteps();box.querySelector('#stNew').focus()};
   box.addEventListener('click',e=>{const c=S.tasks.get(id),o=e.target.closest('[data-ord]');if(o){save(id,{inOrder:!!o.dataset.ord});return drawSteps()}
     if(e.target.closest('#stAdd'))return addStep();const sid=e.target.closest('[data-sid]')?.dataset.sid;if(!sid)return;const st=stepsOf(c),i=st.findIndex(x=>x.id===sid);
     if(e.target.closest('[data-sk]')){if(needMe())return;checkStep(c,sid)}
     else if(e.target.closest('[data-up]')&&i>0){const a=[...st];[a[i-1],a[i]]=[a[i],a[i-1]];save(id,{steps:a})}
+    else if(e.target.closest('[data-unnest]'))unnestStep(c,sid);
     else if(e.target.closest('[data-rm-step]'))setSteps(c,st.filter(x=>x.id!==sid));
     else return;drawSteps()});
   box.addEventListener('change',e=>{const sid=e.target.closest('[data-sid]')?.dataset.sid;if(!sid)return;const c=S.tasks.get(id);
@@ -456,14 +454,14 @@ function openTask(id){const t=S.tasks.get(id);if(!t)return;sheetId=id;
   const tmrs=new Map();
   const flushTxt=k=>{const it=tmrs.get(k);if(!it)return;clearTimeout(it.t);tmrs.delete(k);it.fn()};
   const txt=(k,el,req)=>{const old=tmrs.get(k);if(old)clearTimeout(old.t);
-    const fn=()=>{const v=el.value.trim();if(req&&!v)return;if((S.tasks.get(id)?.[k]||'')!==v)save(id,{[k]:v})};
+    const fn=()=>{const v=el.value.trim();if(req&&!v)return;if((S.tasks.get(id)?.[k]||'')!==v)save(id,{[k]:v});if(k==='notes')setSum('#sNotes',sumNotes({notes:v}))};
     tmrs.set(k,{t:setTimeout(()=>{tmrs.delete(k);fn()},500),fn})};
   flushSheet=()=>{for(const k of [...tmrs.keys()])flushTxt(k)};
   bind('#fTitle','input',e=>txt('title',e.target,true));bind('#fTitle','blur',()=>flushTxt('title'));
-  bind('#fNotes','input',e=>txt('notes',e.target));bind('#fNotes','blur',()=>flushTxt('notes'));
+  bind('#fNotes','input',e=>{setSum('#sNotes',sumNotes({notes:e.target.value}));txt('notes',e.target)});bind('#fNotes','blur',()=>flushTxt('notes'));
   bind('#fWait','input',e=>txt('waiting',e.target));bind('#fWait','blur',()=>flushTxt('waiting'));
   onPick('#fWho',b=>{const v=b.dataset.pv;save(id,{...asg(v==='both'?allIds():v==='either'?[]:[v]),mode:v==='both'?'each':'',doneBy:[]});sh.querySelector('#fWhoH').textContent=whoHint(S.tasks.get(id))});
-  onPick('#fRem',b=>save(id,{remind:+b.dataset.rm,remSent:[]}));
+  onPick('#fRem',b=>{save(id,{remind:+b.dataset.rm,remSent:[]});setSum('#sTime',sumTime(S.tasks.get(id)))});
   onPick('#fNag',b=>save(id,{nag:+b.dataset.ng}));
   onPick('#fProj',b=>save(id,{projectId:b.dataset.pv}));
   const showDue=v=>{sh.querySelector('#fDue').value=v;sh.querySelectorAll('#fDueQ button').forEach(x=>x.classList.toggle('on',x.dataset.due===v))};
@@ -475,21 +473,21 @@ function openTask(id){const t=S.tasks.get(id);if(!t)return;sheetId=id;
   const ti=sh.querySelector('#fTime'),ti2=sh.querySelector('#fTime2'),tbox=sh.querySelector('#fTimes');
   bind('#fTm','click',e=>{const b=e.target.closest('[data-tm]');if(!b)return;const k=b.dataset.tm;const cur=S.tasks.get(id).time||'';let v;
     if(k==='exact'){tbox.hidden=false;ti.focus();v=clocks(ti.value,ti2.value)||cur}else if(!k){v=''}else{v=toggleSlot(/^\d/.test(cur)?'':cur,k)}
-    if(k!=='exact')tbox.hidden=true;save(id,{time:v,slotsDone:[],remSent:[],...(v?needDue():{}),...(v&&typeof S.tasks.get(id).remind!=='number'?{remind:remDef()}:{})});sh.querySelector('#fRemF').hidden=!v&&k!=='exact';
+    if(k!=='exact')tbox.hidden=true;save(id,{time:v,slotsDone:[],remSent:[],...(v?needDue():{}),...(v&&typeof S.tasks.get(id).remind!=='number'?{remind:remDef()}:{})});sh.querySelector('#fRemF').hidden=!v&&k!=='exact';setSum('#sTime',sumTime(S.tasks.get(id)));
     sh.querySelectorAll('#fTm button').forEach(x=>{const m=x.dataset.tm;x.classList.toggle('on',m==='exact'?k==='exact':m===''?!v:k!=='exact'&&v.split(',').includes(m))})});
-  const saveTimes=()=>{const v=clocks(ti.value,ti2.value);if(v)save(id,{time:v,remSent:[],...needDue(),...(typeof S.tasks.get(id).remind!=='number'?{remind:remDef()}:{})})};
+  const saveTimes=()=>{const v=clocks(ti.value,ti2.value);if(v){save(id,{time:v,remSent:[],...needDue(),...(typeof S.tasks.get(id).remind!=='number'?{remind:remDef()}:{})});setSum('#sTime',sumTime(S.tasks.get(id)))}};
   bind('#fTime','change',saveTimes);bind('#fTime2','change',saveTimes);
   const ser=()=>S.tasks.get(id).seriesId||id;
   const cus=sh.querySelector('#fCus');
   const writeCus=()=>{const ds=[...sh.querySelectorAll('#fDays button.on')].map(b=>b.dataset.dw);
     const n=Math.min(99,Math.max(1,parseInt(sh.querySelector('#fN').value,10)||1));
-    save(id,{repeat:ds.length?'days:'+ds.join(','):`every:${n}:${sh.querySelector('#fU').value}`,seriesId:ser()})};
-  bind('#fRep','change',e=>{const v=e.target.value;cus.hidden=v!=='custom';if(v==='custom')writeCus();else save(id,{repeat:v,seriesId:ser()})});
+    save(id,{repeat:ds.length?'days:'+ds.join(','):`every:${n}:${sh.querySelector('#fU').value}`,seriesId:ser()});setSum('#sRep',sumRep(S.tasks.get(id)))};
+  bind('#fRep','change',e=>{const v=e.target.value;cus.hidden=v!=='custom';if(v==='custom')writeCus();else{save(id,{repeat:v,seriesId:ser()});setSum('#sRep',sumRep(S.tasks.get(id)))}});
   bind('#fN','change',writeCus);bind('#fU','change',writeCus);
   bind('#fDays','click',e=>{const b=e.target.closest('button');if(!b)return;b.classList.toggle('on');writeCus()});
   bind('#fStage','click',e=>{const b=e.target.closest('[data-st]');if(!b)return;const cur=S.tasks.get(id);if(b.dataset.st==='done'&&cur.stage!=='done'){if(needMe())return;complete(cur)}else setStage(cur,b.dataset.st);sh.querySelector('#fWaitF').hidden=b.dataset.st!=='blocked';drawSteps();sh.querySelectorAll('#fStage button').forEach(x=>x.classList.toggle('on',x===b))});
   sh.querySelectorAll('[data-vote]').forEach(b=>b.addEventListener('click',()=>{const [pid,n]=b.dataset.vote.split(':');const cur=S.tasks.get(id);const votes={...(cur.votes||{}),[pid]:+n};save(id,{votes});
-    b.parentElement.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));avgLine(S.tasks.get(id))}));
+    b.parentElement.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));avgLine(S.tasks.get(id));setSum('#sPri',sumPri(S.tasks.get(id)))}));
   const fCal=sh.querySelector('#fCal');if(fCal)fCal.addEventListener('click',()=>exportICS(S.tasks.get(id)));
   bind('#fDel','click',e=>{const b=e.target;if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Tap again to delete';setTimeout(()=>{b.classList.remove('arm');b.textContent='Delete'},3000);return}
     const old=S.tasks.get(id),path=pathOf('tasks',old);flushSheet=null;S.tasks.delete(id);closeSheet();render();chain(id,()=>S.db.doc(path).delete());
@@ -575,25 +573,36 @@ function groupGo(){const p=groupPlan;if(!p)return;let id=p.target;
   p.members.forEach(m=>nestInto(m,id));groupPlan=null;closeSheet();toast('Grouped under “'+p.name+'”')}
 function openMe(){sheetId=null;sh.innerHTML=`<h2><span>Who’s using this device?</span><button class="x" data-close aria-label="Close">×</button></h2><p class="meta" style="font-size:15px">This decides what “Mine” shows and whose vote a new chore gets. It’s remembered on this device only.</p><div class="seg">${peopleL().map(p=>`<button data-me="${esc(p.id)}" class="${S.me===p.id?'on':''}">${esc(p.name)}</button>`).join('')||'<span class="meta">Add people in Settings first.</span>'}</div>`;ov.hidden=false}
 const swBank=(k,id,cur)=>`<div class="swb" data-swb="${k}:${esc(id)}" hidden>${PAL.map(c=>`<button type="button" data-swp="${k}:${esc(id)}:${c}" style="--c:${c}" class="${c.toLowerCase()===String(cur||'').toLowerCase()?'on':''}" aria-label="Color ${c}"></button>`).join('')}<label class="swc" title="Custom color">+<input type="color" value="${esc(cur)}" data-${k}="${esc(id)}" aria-label="Custom color"></label></div>`;
+const setOpen=new Set(['dev']);
 function openSettings(){sheetId=null;
+  const ps=window.__fb?.pushState?.();
+  const pTxt=ps?(!ps.supported?'Not supported in this browser':ps.perm==='denied'?'Blocked in browser settings':ps.enabled?'Enabled on this device':ps.perm==='granted'&&!ps.hasVapid?'Allowed locally (add vapidKey for background push)':'Off'):'';
+  const showMac=!!(window.__fb?.voice&&/Macintosh/i.test(navigator.userAgent)&&!navigator.maxTouchPoints);
+  const showAnd=!!(window.__fb?.voice&&/Android/i.test(navigator.userAgent));
   sh.innerHTML=`<h2><span>Settings</span><button class="x" data-close aria-label="Close">×</button></h2>
-  <div class="f"><span>Phone layout (this device)</span><div class="seg" id="layS">${[['fab','Floating +'],['bottom','Bottom bar'],['top','Top']].map(([k,n])=>`<button type="button" data-lay="${k}" class="${S.layout===k?'on':''}" aria-pressed="${S.layout===k}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Bottom bar: add box and tabs at the bottom. Floating +: a + button opens the add box. Top: everything at the top. Computers always use the top layout.</div></div>
-  <div class="f"><span>Default reminder for timed chores (this device)</span><div class="seg" id="remS">${REM.map(([m,n])=>`<button type="button" data-rd="${m}" class="${remDef()===m?'on':''}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Used when you give a chore a time. Change it per chore in the chore itself.</div></div>
-  ${myEmail()?`<div class="f"><span>Personal to-dos (this device)</span><div class="seg">${[['separate','Separate space'],['mixed','Mixed in']].map(([k,n])=>`<button type="button" data-pm="${k}" class="${S.pmode===k?'on':''}" aria-pressed="${S.pmode===k}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Only your Google account can see personal items. Separate space adds a Household | Personal switch; Mixed in shows both in one list, marked 🔒.</div></div>`:''}
-  ${window.__fb?.voice?`<label class="f"><span>About our household (for voice)</span><textarea id="hhNote" placeholder="Pets, who takes meds, nicknames for rooms…" disabled></textarea><div class="meta">Sent to Claude with each voice chore so it can pick the right category. Shared by both of you.</div></label>`:''}
-  ${person(S.me)?`<div class="f"><span>My daily summary (${esc(person(S.me).name)})</span><div class="srow"><input type="time" id="dgT" value="${person(S.me).digest==='off'?'':esc(person(S.me).digest||'08:30')}" aria-label="Daily summary time"><button type="button" id="dgOff">${person(S.me).digest==='off'?'Off':'Turn off'}</button></div><div class="meta" style="margin-top:4px">What’s due today and overdue, sent at this time (Pacific).</div></div>`:''}
-  ${window.__fb?.voice&&/Macintosh/i.test(navigator.userAgent)&&!navigator.maxTouchPoints?`<div class="f"><span>Mac menu bar (this Mac)</span><div class="srow"><button type="button" id="macBtn">Connect</button></div><div class="meta" style="margin-top:4px">Needs the Home Chores menu bar app on this Mac (see mac-menubar/ in the project).</div></div>`:''}
-  ${window.__fb?.voice&&/Android/i.test(navigator.userAgent)?`<div class="f"><span>Home screen widget (this phone)</span><div class="srow"><a class="pill" href="widget/chores-widget.apk?v=5" download>1. Install</a><button type="button" id="wgBtn">2. Connect</button></div><div class="meta" style="margin-top:4px">Your Today page, with check-offs, including your personal chores. Already connected? Just tap Install to update.</div></div>`:''}
-  <div class="f"><span>People</span>${peopleL(true).map(p=>`<div class="srow"><button type="button" class="sw" style="--c:${esc(p.color)}" data-swo="pc:${esc(p.id)}" aria-label="Color"></button><input type="text" value="${esc(p.name)}" data-pn="${esc(p.id)}" aria-label="Name"><button type="button" data-arch="people:${esc(p.id)}">${p.archived?'Restore':'Archive'}</button><button type="button" class="del" data-del="people:${esc(p.id)}">Delete</button></div>${swBank('pc',p.id,p.color)}`).join('')}
-  <div class="srow"><input type="text" id="newP" placeholder="Add a person"><button id="addP">Add</button></div></div>
-  <div class="f"><span>Categories</span>${projL(true).map(p=>`<div class="srow"><button type="button" class="sw" style="--c:${esc(p.color)}" data-swo="jc:${esc(p.id)}" aria-label="Color"></button><input type="text" value="${esc(p.name)}" data-jn="${esc(p.id)}" aria-label="Name"><button type="button" data-editcat="${esc(p.id)}" aria-label="Edit icon and color">${esc(emo(p)||'Icon')}</button><button type="button" data-arch="projects:${esc(p.id)}">${p.archived?'Restore':'Archive'}</button><button type="button" class="del" data-del="projects:${esc(p.id)}">Delete</button></div>${swBank('jc',p.id,p.color)}`).join('')}
-  <div class="srow"><input type="text" id="newJ" placeholder="Add a category, e.g. Joni meds"><button id="addJ">Add</button></div></div>
-  <p class="meta">Archived people and categories are hidden from filters and new chores but keep their history. Delete removes an item permanently.</p>
-  ${window.__fb?(()=>{const ps=window.__fb.pushState();const pTxt=!ps.supported?'Not supported in this browser':ps.perm==='denied'?'Blocked in browser settings':ps.enabled?'Enabled on this device':ps.perm==='granted'&&!ps.hasVapid?'Allowed locally (add vapidKey for background push)':'Off';
-    return `<div class="f"><span>Notifications (this device)</span><div class="srow"><span class="meta" style="flex:1;font-size:15px">${pTxt}</span>${ps.supported&&ps.perm==='granted'?`<button type="button" id="fbTest">Send test</button>`:''}${ps.supported&&ps.perm!=='denied'?`<button type="button" id="fbPush">${ps.enabled?'Disable':'Enable'}</button>`:''}</div><div class="meta" id="pushWho" style="margin-top:4px">Checking who gets notifications…</div></div>
-  <div class="f"><span>Account & Backup</span><div class="srow"><span class="meta" style="flex:1;font-size:15px">Signed in as ${esc(window.__fb.email()||'')}</span><button type="button" id="fbOut">Sign out</button></div>
-  <div class="srow"><span class="meta" style="flex:1;font-size:15px">Export a backup (.json)</span><button type="button" id="fbExp">Export</button></div>
-  <label class="srow" style="cursor:pointer"><span class="meta" style="flex:1;font-size:15px">Import a Home chores export (.json)</span><span class="pill" style="min-height:44px;display:inline-flex;align-items:center">Choose file<input type="file" id="fbImp" accept=".json,application/json" hidden></span></label></div>`})():''}`;ov.hidden=false;
+  <details class="fold" data-sec="dev" ${setOpen.has('dev')?'open':''}><summary>This device <span>${esc(person(S.me)?.name||'Setup')}</span></summary><div class="fold-b">
+    <div class="f"><span>Phone layout</span><div class="seg" id="layS">${[['fab','Floating +'],['bottom','Bottom bar'],['top','Top']].map(([k,n])=>`<button type="button" data-lay="${k}" class="${S.layout===k?'on':''}" aria-pressed="${S.layout===k}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Bottom bar: add box and tabs at the bottom. Floating +: a + button opens the add box. Top: everything at the top. Computers always use the top layout.</div></div>
+    <div class="f"><span>Default reminder for timed chores</span><div class="seg" id="remS">${REM.map(([m,n])=>`<button type="button" data-rd="${m}" class="${remDef()===m?'on':''}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Used when you give a chore a time. Change it per chore in the chore itself.</div></div>
+    ${myEmail()?`<div class="f"><span>Personal to-dos</span><div class="seg">${[['separate','Separate space'],['mixed','Mixed in']].map(([k,n])=>`<button type="button" data-pm="${k}" class="${S.pmode===k?'on':''}" aria-pressed="${S.pmode===k}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Only your Google account can see personal items. Separate space adds a Household | Personal switch; Mixed in shows both in one list, marked 🔒.</div></div>`:''}
+    ${person(S.me)?`<div class="f"><span>My daily summary (${esc(person(S.me).name)})</span><div class="srow"><input type="time" id="dgT" value="${person(S.me).digest==='off'?'':esc(person(S.me).digest||'08:30')}" aria-label="Daily summary time"><button type="button" id="dgOff">${person(S.me).digest==='off'?'Off':'Turn off'}</button></div><div class="meta" style="margin-top:4px">What’s due today and overdue, sent at this time (Pacific).</div></div>`:''}
+    ${window.__fb?`<div class="f"><span>Notifications</span><div class="srow"><span class="meta" style="flex:1;font-size:15px">${pTxt}</span>${ps.supported&&ps.perm==='granted'?`<button type="button" id="fbTest">Send test</button>`:''}${ps.supported&&ps.perm!=='denied'?`<button type="button" id="fbPush">${ps.enabled?'Disable':'Enable'}</button>`:''}</div><div class="meta" id="pushWho" style="margin-top:4px">Checking who gets notifications…</div></div>`:''}
+  </div></details>
+  <details class="fold" data-sec="hh" ${setOpen.has('hh')?'open':''}><summary>Household <span>${peopleL().length} people · ${projL().length} categories</span></summary><div class="fold-b">
+    ${window.__fb?.voice?`<label class="f"><span>About our household (for voice)</span><textarea id="hhNote" placeholder="Pets, who takes meds, nicknames for rooms…" disabled></textarea><div class="meta">Sent to Claude with each voice chore so it can pick the right category. Shared by both of you.</div></label>`:''}
+    <div class="f"><span>People</span>${peopleL(true).map(p=>`<div class="srow"><button type="button" class="sw" style="--c:${esc(p.color)}" data-swo="pc:${esc(p.id)}" aria-label="Color"></button><input type="text" value="${esc(p.name)}" data-pn="${esc(p.id)}" aria-label="Name"><button type="button" data-arch="people:${esc(p.id)}">${p.archived?'Restore':'Archive'}</button><button type="button" class="del" data-del="people:${esc(p.id)}">Delete</button></div>${swBank('pc',p.id,p.color)}`).join('')}
+    <div class="srow"><input type="text" id="newP" placeholder="Add a person"><button id="addP">Add</button></div></div>
+    <div class="f"><span>Categories</span>${projL(true).map(p=>`<div class="srow"><button type="button" class="sw" style="--c:${esc(p.color)}" data-swo="jc:${esc(p.id)}" aria-label="Color"></button><input type="text" value="${esc(p.name)}" data-jn="${esc(p.id)}" aria-label="Name"><button type="button" data-editcat="${esc(p.id)}" aria-label="Edit icon and color">${esc(emo(p)||'Icon')}</button><button type="button" data-arch="projects:${esc(p.id)}">${p.archived?'Restore':'Archive'}</button><button type="button" class="del" data-del="projects:${esc(p.id)}">Delete</button></div>${swBank('jc',p.id,p.color)}`).join('')}
+    <div class="srow"><input type="text" id="newJ" placeholder="Add a category, e.g. Joni meds"><button id="addJ">Add</button></div></div>
+    <p class="meta">Archived people and categories are hidden from filters and new chores but keep their history. Delete removes an item permanently.</p>
+  </div></details>
+  ${window.__fb?`<details class="fold" data-sec="acct" ${setOpen.has('acct')?'open':''}><summary>Devices & backup <span>${esc(window.__fb.email()||'')}</span></summary><div class="fold-b">
+    ${showMac?`<div class="f"><span>Mac menu bar (this Mac)</span><div class="srow"><button type="button" id="macBtn">Connect</button></div><div class="meta" style="margin-top:4px">Needs the Home Chores menu bar app on this Mac (see mac-menubar/ in the project).</div></div>`:''}
+    ${showAnd?`<div class="f"><span>Home screen widget (this phone)</span><div class="srow"><a class="pill" href="widget/chores-widget.apk?v=5" download>1. Install</a><button type="button" id="wgBtn">2. Connect</button></div><div class="meta" style="margin-top:4px">Your Today page, with check-offs, including your personal chores. Already connected? Just tap Install to update.</div></div>`:''}
+    <div class="f"><span>Account & Backup</span><div class="srow"><span class="meta" style="flex:1;font-size:15px">Signed in as ${esc(window.__fb.email()||'')}</span><button type="button" id="fbOut">Sign out</button></div>
+    <div class="srow"><span class="meta" style="flex:1;font-size:15px">Export a backup (.json)</span><button type="button" id="fbExp">Export</button></div>
+    <label class="srow" style="cursor:pointer"><span class="meta" style="flex:1;font-size:15px">Import a Home chores export (.json)</span><span class="pill" style="min-height:44px;display:inline-flex;align-items:center">Choose file<input type="file" id="fbImp" accept=".json,application/json" hidden></span></label></div>
+  </div></details>`:''}`;ov.hidden=false;
+  sh.querySelectorAll('details[data-sec]').forEach(d=>d.addEventListener('toggle',()=>{d.open?setOpen.add(d.dataset.sec):setOpen.delete(d.dataset.sec)}));
   const fo=sh.querySelector('#fbOut');if(fo)fo.addEventListener('click',()=>window.__fb.signOut());
   const fe=sh.querySelector('#fbExp');if(fe)fe.addEventListener('click',exportJSON);
   const fp=sh.querySelector('#fbPush');if(fp)fp.addEventListener('click',async()=>{try{if(window.__fb.pushState().enabled){await window.__fb.disablePush();toast('Notifications disabled')}else{const r=await window.__fb.enablePush(S.me);toast(r.hasVapid?'Notifications enabled':'Allowed! Add vapidKey in firebase-config.js for background push')}openSettings()}catch(e){toast(e&&e.message||e)}});
@@ -741,10 +750,12 @@ document.addEventListener('pointermove',e=>{if(!drag)return;
   e.preventDefault();drag.gh.style.left=(e.clientX-Math.min(drag.dx,200))+'px';drag.gh.style.top=(e.clientY-drag.dy)+'px';
   const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-drop]')||null;
   if(t!==drag.tgt){drag.tgt?.classList.remove('drop-on');t?.classList.add('drop-on');drag.tgt=t}
-  const c=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-card]');let on=null;
-  if(c&&c.dataset.id!==drag.id){const r=c.getBoundingClientRect(),y=(e.clientY-r.top)/r.height;if(y>.25&&y<.75)on=c}
-  if(on!==drag.nest){drag.nest?.classList.remove('nest-on');on?.classList.add('nest-on');drag.nest=on}},{passive:false});
-function endDrag(e,ok){if(!drag)return;const d=drag;drag=null;if(!d.on)return;
+  const c=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-card]');let cand=null;
+  if(c&&c.dataset.id!==drag.id){const r=c.getBoundingClientRect(),y=(e.clientY-r.top)/r.height;if(y>.35&&y<.65)cand=c}
+  if(cand!==drag.nestCand){clearTimeout(drag.nestTmr);drag.nestCand=cand;
+    if(drag.nest&&drag.nest!==cand){drag.nest.classList.remove('nest-on');drag.nest=null}
+    if(cand){const d=drag;d.nestTmr=setTimeout(()=>{if(drag===d&&d.nestCand===cand){d.nest=cand;cand.classList.add('nest-on')}},250)}}},{passive:false});
+function endDrag(e,ok){if(!drag)return;const d=drag;drag=null;clearTimeout(d.nestTmr);if(!d.on)return;
   d.gh.remove();d.src.style.opacity='';d.tgt?.classList.remove('drop-on');d.nest?.classList.remove('nest-on');suppress=true;setTimeout(()=>suppress=false,0);
   if(!ok||!d.tgt)return;if(d.nest)return nestInto(d.id,d.nest.dataset.id);const t=S.tasks.get(d.id);if(!t)return;const [kind,val]=d.tgt.dataset.drop.split(':');
   if(kind==='date'){if((t.due||'')!==val){save(t.id,{due:val});if(val)toast('Moved to '+dueLabel({due:val}))}}

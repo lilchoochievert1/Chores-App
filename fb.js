@@ -93,13 +93,28 @@ async function start() {
     });
   }
 
-  let callVoice = null;
+  let fnApi = null, callVoice = null, callApp = null;
+  async function getFn() {
+    if (!fnApi) {
+      const Fn = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-functions.js`);
+      const fns = Fn.getFunctions(app, 'us-central1');
+      callVoice = Fn.httpsCallable(fns, 'voice');
+      callApp = Fn.httpsCallable(fns, 'app');
+      fnApi = Fn;
+    }
+  }
   window.__fb = {
-    async voice(data) {
-      if (!callVoice) {
-        const Fn = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-functions.js`);
-        callVoice = Fn.httpsCallable(Fn.getFunctions(app, 'us-central1'), 'voice');
+    async app(data) {
+      await getFn();
+      try { return (await callApp(data)).data; }
+      catch (e) {
+        if (e?.code === 'functions/permission-denied') throw e;
+        return (await callVoice(data)).data;
       }
+    },
+    async voice(data) {
+      if (data?.op) return this.app(data);
+      await getFn();
       return (await callVoice(data)).data;
     },
     email: () => auth.currentUser && auth.currentUser.email,

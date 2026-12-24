@@ -1,31 +1,22 @@
 // Turns a spoken sentence into chore fields with Claude. The API key is a Firebase secret.
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
-const Anthropic = require('@anthropic-ai/sdk');
 const admin = require('firebase-admin');
-
-const { newWidgetKey } = require('./widget');
+const { clip, household, handleAppOp } = require('./app');
 
 const apiKey = defineSecret('ANTHROPIC_API_KEY');
+let Anthropic = null;
 
-const clip = (v, n) => String(v ?? '').slice(0, n);
 const names = (list, n = 40) => [...new Set((Array.isArray(list) ? list : []).slice(0, n).map((x) => clip(x, 40)).filter(Boolean))];
-
-// Only the household may call this (it spends money). Set ALLOWED_EMAILS in functions/.env.
-function household(req) {
-  const allowed = (process.env.ALLOWED_EMAILS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
-  const t = req.auth?.token;
-  if (!t?.email_verified || !allowed.includes(String(t.email).toLowerCase())) throw new HttpsError('permission-denied', 'Not a household account.');
-}
 
 exports.voice = onCall({ secrets: [apiKey], maxInstances: 2, timeoutSeconds: 60 }, async (req) => {
   household(req);
   const d = req.data || {};
-  if (d.op === 'widgetKey') return { key: await newWidgetKey(req.auth.token.email, clip(d.personId, 60), d.device === 'mac' ? 'mac' : 'android') };
-  if (d.op === 'pushCheck' || d.op === 'pushTest') return pushOps(d);
+  if (d.op) {
+    const res = await handleAppOp(req);
+    if (res !== null) return res;
+  }
   const noteRef = admin.firestore().doc('household/about');
-  if (d.op === 'getNote') return { note: (await noteRef.get()).data()?.note || '' };
-  if (d.op === 'setNote') { await noteRef.set({ note: clip(d.note, 2000) }); return { ok: true }; }
 
   const text = clip(d.text, 600).trim();
   if (!text) throw new HttpsError('invalid-argument', 'Nothing to read.');
@@ -96,6 +87,7 @@ Fields:
 
   let res;
   try {
+    if (!Anthropic) Anthropic = require('@anthropic-ai/sdk');
     res = await new Anthropic({ apiKey: apiKey.value() }).messages.create({
       model: 'claude-haiku-5-5',
       max_tokens: 4000,
@@ -111,31 +103,3 @@ Fields:
   if (res.stop_reason !== 'end_turn' || !out) throw new HttpsError('internal', 'Couldn’t read that. Try rephrasing.');
   return { chore: JSON.parse(out.text) };
 });
-
-// Notification diagnostics: who is registered to get push, and a real test through the same path reminders use.
-async function pushOps(d) {
-  const db = admin.firestore();
-  const id = clip(d.id, 120);
-  if (d.op === 'pushCheck') {
-    const [dev, ppl] = await Promise.all([db.collection('devices').get(), db.collection('people').get()]);
-    const names = Object.fromEntries(ppl.docs.map((x) => [x.id, x.data().name]));
-    return {
-      mine: !!id && dev.docs.some((x) => x.id === id),
-      mineWho: id ? (() => { const m = dev.docs.find((x) => x.id === id)?.data(); return m ? (m.personId ? names[m.personId] || '?' : '') : null; })() : null,
-      devices: dev.docs.map((x) => ({ id: x.id, who: x.data().personId ? names[x.data().personId] || '?' : '', hours: Math.round((Date.now() - (x.data().updatedAt || 0)) / 36e5) })),
-    };
-  }
-  const doc = id ? await db.doc('devices/' + id).get() : null;
-  if (!doc?.exists) return { ok: false, reason: 'not-registered' };
-  try {
-    await admin.messaging().send({
-      token: doc.data().token,
-      notification: { title: 'Home chores', body: 'Test from the server: notifications reach this phone.' },
-      data: { title: 'Home chores', body: 'Test from the server: notifications reach this phone.', tag: 'push-test', url: './#today' },
-    });
-    return { ok: true, who: doc.data().personId || '' };
-  } catch (e) {
-    if (/not-registered|invalid-registration/.test(e.code || '')) await doc.ref.delete();
-    return { ok: false, reason: e.code || 'send-failed' };
-  }
-}

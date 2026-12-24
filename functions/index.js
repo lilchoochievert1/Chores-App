@@ -185,4 +185,5 @@ exports.rollMissedChores = onSchedule({ schedule: 'every day 00:05', timeZone: T
   for (const col of [db.collection('tasks'), ...owners.map((o) => o.collection('tasks'))]) await rollMissedIn(col, today);
 });
 
+exports.app = require('./app').app;
 exports.widget = require('./widget').widget;

@@ -162,6 +162,8 @@ async function feed(db, who, today) {
   return { sections, items: [...sections[0].items, ...sections[1].items] };
 }
 
+exports.checkPatch = checkPatch;
+exports.level = level;
 exports.widget = onRequest({ maxInstances: 2 }, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const key = String(req.get('x-widget-key') || '');

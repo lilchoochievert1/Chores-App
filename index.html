@@ -325,6 +325,7 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const slug=n=>String(n||'').toLowerCase().replace(/\s+/g,'');
 const LS={get(k,d){try{const v=localStorage.getItem('chores.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('chores.'+k,JSON.stringify(v))}catch(e){}}};
 const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)).replace(/-/g,'').slice(0,20);
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -418,27 +419,32 @@ function moveTask(id){const old=S.tasks.get(id);if(!old||!S.db)return;const to=!
   const {id:_,priv,...data}=next;const from=pathOf('tasks',old),dest=pathOf('tasks',next);
   S.tasks.set(id,next);closeSheet();render();chain(id,()=>S.db.move(from,dest,data));toast('Moved to '+(to?'Personal':'Home'))}
 function create(t){if(!S.db)return toast('Not connected to storage');if(t.time&&!t.due)t={...t,due:today()};if(t.time&&typeof t.remind!=='number')t={...t,remind:remDef()};const {id,priv,...rest}=t;S.tasks.set(id,t);render();const path=pathOf('tasks',t);chain(id,()=>S.db.doc(path).set(rest))}
-function nextDue(d,r){const x=pd(d);const add=(n,u)=>{if(u==='d')x.setDate(x.getDate()+n);else if(u==='w')x.setDate(x.getDate()+7*n);else x.setMonth(x.getMonth()+n)};
+function nextDue(d,r){const x=pd(d);const add=(n,u)=>{if(u==='d')x.setDate(x.getDate()+n);else if(u==='w')x.setDate(x.getDate()+7*n);else{const day=x.getDate();x.setDate(1);x.setMonth(x.getMonth()+n);const last=new Date(x.getFullYear(),x.getMonth()+1,0).getDate();x.setDate(Math.min(day,last))}};
   const nextIn=ds=>{do x.setDate(x.getDate()+1);while(!ds.includes(x.getDay()))};
   if(r==='daily')add(1,'d');else if(r==='weekdays')nextIn([1,2,3,4,5]);else if(r==='weekends')nextIn([0,6]);else if(r==='weekly')add(1,'w');else if(r==='biweekly')add(2,'w');
   else if(r==='monthly')add(1,'m');else if(r==='quarterly')add(3,'m');else if(r==='yearly')add(12,'m');
   else if(r.startsWith('every:')){const [,n,u]=r.split(':');add(Math.min(99,Math.max(1,+n||1)),u)}
-  else if(r.startsWith('days:')){const ds=r.slice(5).split(',').map(Number).filter(n=>n>=0&&n<7);if(ds.length)nextIn(ds);else add(1,'w')}
+  else if(r.startsWith('days:')){const ds=r.slice(5).split(',').filter(Boolean).map(Number).filter(n=>n>=0&&n<7);if(ds.length)nextIn(ds);else add(1,'d')}
   else add(1,'d');return ymd(x)}
+function needMe(){if(S.me)return false;openMe();toast('Pick who you are first, so the check-off counts for you');return true}
 function setStage(t,stage,extra={}){
   if(stage==='done'&&t.stage!=='done'){
-    let spawned='';save(t.id,{stage:'done',completedAt:Date.now(),completedBy:each(t)?whoL(t):[S.me||whoL(t)[0]].filter(Boolean),...extra});
+    let spawned='';
     if(t.repeat){const series=t.seriesId||t.id;
       const open=[...S.tasks.values()].some(x=>x.id!==t.id&&(x.seriesId===series)&&x.stage!=='done');
-      if(!open){let d=nextDue(t.due||today(),t.repeat);while(d<today())d=nextDue(d,t.repeat);spawned=uid();
+      if(!open){let d=nextDue(t.due||today(),t.repeat);while(d<today())d=nextDue(d,t.repeat);spawned=`${series}_${d}`;
         create({id:spawned,...(t.priv?{priv:true}:{}),title:t.title,notes:t.notes||'',projectId:t.projectId||'',...asg(whoL(t)),createdBy:t.createdBy||'',stage:'todo',due:d,time:t.time||'',repeat:t.repeat,votes:t.votes||{},seriesId:series,...(stepsOf(t).length?{inOrder:!!t.inOrder,steps:stepsOf(t).map(x=>({id:x.id,title:x.title,who:x.who||'',done:false}))}:{}),...(t.mode?{mode:t.mode}:{}),...(typeof t.remind==='number'?{remind:t.remind}:{}),...(t.nag?{nag:t.nag}:{}),sortOrder:Date.now(),createdAt:Date.now(),completedAt:null});
       }}
+    save(t.id,{stage:'done',completedAt:Date.now(),completedBy:each(t)?whoL(t):[S.me||whoL(t)[0]].filter(Boolean),spawned,...extra});
     return spawned;
-  } else save(t.id,{stage,completedAt:stage==='done'?(t.completedAt||Date.now()):null,...(t.stage==='done'&&stage!=='done'?{slotsDone:[],slotsBy:{},doneBy:[],...(t.missed?{missed:false}:{}),...(stepsOf(t).length?{steps:stepsOf(t).map(x=>({...x,done:false,by:''}))}:{})}:{}),...extra});return'';
+  } else {
+    if(t.stage==='done'&&stage!=='done'&&t.spawned){const copy=S.tasks.get(t.spawned);if(copy&&copy.stage==='todo'){const path=pathOf('tasks',copy);S.tasks.delete(copy.id);chain(copy.id,()=>S.db.doc(path).delete())}}
+    save(t.id,{stage,completedAt:stage==='done'?(t.completedAt||Date.now()):null,...(t.stage==='done'&&stage!=='done'?{slotsDone:[],slotsBy:{},doneBy:[],spawned:'',...(t.missed?{missed:false}:{}),...(stepsOf(t).length?{steps:stepsOf(t).map(x=>({...x,done:false,by:''}))}:{})}:{}),...extra});return'';
+  }
 }
-function complete(t,extra={}){const prev={stage:t.stage||'todo',completedAt:t.completedAt||null,slotsDone:t.slotsDone||[],slotsBy:t.slotsBy||{},doneBy:t.doneBy||[],completedBy:t.completedBy||[],...(t.steps?{steps:t.steps}:{})};
+function complete(t,extra={}){const prev={stage:t.stage||'todo',completedAt:t.completedAt||null,slotsDone:t.slotsDone||[],slotsBy:t.slotsBy||{},doneBy:t.doneBy||[],completedBy:t.completedBy||[],spawned:t.spawned||'',...(t.steps?{steps:t.steps}:{})};
   const sp=setStage(t,'done',extra);const nx=sp&&S.tasks.get(sp);
-  toast('Done: '+t.title+(nx?' · next '+dueLabel(nx):''),()=>{save(t.id,prev);if(sp){const path=pathOf('tasks',S.tasks.get(sp)||{...t,id:sp});S.tasks.delete(sp);render();chain(sp,()=>S.db.doc(path).delete())}})}
+  toast('Done: '+t.title+(nx?' · next '+dueLabel(nx):''),()=>{save(t.id,prev);if(sp&&S.tasks.has(sp)){const path=pathOf('tasks',S.tasks.get(sp));S.tasks.delete(sp);render();chain(sp,()=>S.db.doc(path).delete())}})}
 
 // Save a changed step list, finishing or reopening the chore to match.
 function setSteps(t,steps){const all=steps.length&&steps.every(x=>x.done);
@@ -605,7 +611,6 @@ document.addEventListener('focusout',e=>{if(e.target.id==='qTime'||e.target.id==
 /* shortcut dropdown */
 {const inp=$('#addIn'),ul=$('#sug');let sg={items:[],i:0,s:0,e:0};
  const close=()=>{ul.hidden=true;sg.items=[];inp.setAttribute('aria-expanded','false')};
- const slug=n=>n.toLowerCase().replace(/\s+/g,'');
  function upd(){const v=inp.value,c=inp.selectionStart??v.length;let s=c;while(s>0&&!/\s/.test(v[s-1]))s--;const tok=v.slice(s,c),q=tok.slice(1).toLowerCase();let items=[];
   if(tok[0]==='@')items=peopleL().filter(p=>slug(p.name).startsWith(q)).map(p=>({ins:'@'+slug(p.name),label:p.name,c:p.color,k:'Assign to'}));
   else if(tok[0]==='#')items=projL().filter(p=>slug(p.name).startsWith(q)).map(p=>({ins:'#'+slug(p.name),label:catName(p),c:p.color,k:'Category'}));
@@ -677,7 +682,7 @@ function progress(t){const sl=slots(t),pp=whoL(t),st=stepsOf(t);if(st.length)ret
   if(each(t)){const n=pp.filter(x=>(t.doneBy||[]).includes(x)).length;return{n,of:pp.length}}return null}
 function rowHTML(t,showProj,inToday){const l=lvl(t);const pg=t.stage!=='done'&&progress(t);
   const lab=t.stage==='done'?'Mark not done':pg&&pg.step?'Check off '+pg.step.title:pg&&pg.next?'Check off '+slName(pg.next).toLowerCase():pg?'Mark done for you':'Mark done';
-  return `<div class="row ${t.stage==='done'?'done':''}" data-open="${esc(t.id)}"><button class="chk ${pg&&pg.n?'part':''}" ${pg?`style="--p:${pg.n/pg.of}"`:''} data-toggle="${esc(t.id)}" aria-label="${lab}"></button><div class="rt"><div class="tt">${esc(t.title)}</div><div class="meta">${metaHTML(t,showProj,inToday)}</div></div>${l>2?`<span class="pri p${l}">${PR[l]}</span>`:''}</div>`}
+  return `<div class="row ${t.stage==='done'?'done':''}" data-open="${esc(t.id)}"><button class="chk ${pg&&pg.n?'part':''}" ${pg?`style="--p:${pg.n/pg.of}"`:''} data-toggle="${esc(t.id)}" aria-label="${esc(lab)}"></button><div class="rt"><div class="tt">${esc(t.title)}</div><div class="meta">${metaHTML(t,showProj,inToday)}</div></div>${l>2?`<span class="pri p${l}">${PR[l]}</span>`:''}</div>`}
 function doneBox(items,label){if(!items.length)return'';return `<details class="donebox" id="t-done" data-donebox ${S.doneOpen?'open':''}><summary>${label} (${items.length})</summary>${items.map(t=>rowHTML(t,true)).join('')}</details>`}
 // Routines stay out of the way until they're due. Calendar, search and "Recurring only" still show them.
 const tucked=t=>!S.upcoming&&!S.rec&&!S.q&&!!t.repeat&&t.due>today()&&(t.stage||'todo')==='todo';
@@ -749,8 +754,8 @@ function setupHTML(){return `<section class="sh" style="margin:20px auto;border:
   <button class="pill" style="background:var(--ink);color:var(--bg);border-color:var(--ink)" id="suGo">Start</button></section>`}
 
 /* ---------- sheets ---------- */
-const ov=$('#ov'),sh=$('#sh');let sheetId=null;
-function closeSheet(){ov.hidden=true;sheetId=null;sh.innerHTML=''}
+const ov=$('#ov'),sh=$('#sh');let sheetId=null,flushSheet=null;
+function closeSheet(){if(flushSheet){const f=flushSheet;flushSheet=null;f()}ov.hidden=true;sheetId=null;sh.innerHTML=''}
 // Reminder links look like #task=<id>&slot=<time>&do=done|snooze (the last part only from Android/desktop buttons).
 let pending=null;
 function readLink(){if(!location.hash.startsWith('#task='))return;const q=new URLSearchParams(location.hash.slice(1));pending={id:q.get('task'),slot:q.get('slot')||'',act:q.get('do')||''};history.replaceState(null,'','#today')}
@@ -814,7 +819,7 @@ function openTask(id){const t=S.tasks.get(id);if(!t)return;sheetId=id;
   const addStep=()=>{const i=box.querySelector('#stNew'),v=i.value.trim();if(!v)return;const c=S.tasks.get(id);setSteps(c,[...stepsOf(c),{id:uid(),title:v,who:'',done:false}]);drawSteps();box.querySelector('#stNew').focus()};
   box.addEventListener('click',e=>{const c=S.tasks.get(id),o=e.target.closest('[data-ord]');if(o){save(id,{inOrder:!!o.dataset.ord});return drawSteps()}
     if(e.target.closest('#stAdd'))return addStep();const sid=e.target.closest('[data-sid]')?.dataset.sid;if(!sid)return;const st=stepsOf(c),i=st.findIndex(x=>x.id===sid);
-    if(e.target.closest('[data-sk]'))checkStep(c,sid);
+    if(e.target.closest('[data-sk]')){if(needMe())return;checkStep(c,sid)}
     else if(e.target.closest('[data-up]')&&i>0){const a=[...st];[a[i-1],a[i]]=[a[i],a[i-1]];save(id,{steps:a})}
     else if(e.target.closest('[data-rm-step]'))setSteps(c,st.filter(x=>x.id!==sid));
     else return;drawSteps()});
@@ -824,10 +829,15 @@ function openTask(id){const t=S.tasks.get(id);if(!t)return;sheetId=id;
   drawSteps();
   sh.querySelector('#fWhere')?.addEventListener('click',e=>{const b=e.target.closest('[data-wh]');if(b&&(b.dataset.wh==='mine')!==!!S.tasks.get(id).priv)moveTask(id)});
   const onPick=(sel,fn)=>bind(sel,'click',e=>{const b=e.target.closest('button');if(!b)return;b.parentElement.querySelectorAll('button').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)});fn(b)});
-  let tmr;const txt=(k,el)=>{clearTimeout(tmr);tmr=setTimeout(()=>save(id,{[k]:el.value.trim()}),500)};
-  bind('#fTitle','input',e=>{if(e.target.value.trim())txt('title',e.target)});
-  bind('#fNotes','input',e=>txt('notes',e.target));
-  bind('#fWait','input',e=>txt('waiting',e.target));
+  const tmrs=new Map();
+  const flushTxt=k=>{const it=tmrs.get(k);if(!it)return;clearTimeout(it.t);tmrs.delete(k);it.fn()};
+  const txt=(k,el,req)=>{const old=tmrs.get(k);if(old)clearTimeout(old.t);
+    const fn=()=>{const v=el.value.trim();if(req&&!v)return;if((S.tasks.get(id)?.[k]||'')!==v)save(id,{[k]:v})};
+    tmrs.set(k,{t:setTimeout(()=>{tmrs.delete(k);fn()},500),fn})};
+  flushSheet=()=>{for(const k of [...tmrs.keys()])flushTxt(k)};
+  bind('#fTitle','input',e=>txt('title',e.target,true));bind('#fTitle','blur',()=>flushTxt('title'));
+  bind('#fNotes','input',e=>txt('notes',e.target));bind('#fNotes','blur',()=>flushTxt('notes'));
+  bind('#fWait','input',e=>txt('waiting',e.target));bind('#fWait','blur',()=>flushTxt('waiting'));
   onPick('#fWho',b=>{const v=b.dataset.pv;save(id,{...asg(v==='both'?allIds():v==='either'?[]:[v]),mode:v==='both'?'each':'',doneBy:[]});sh.querySelector('#fWhoH').textContent=whoHint(S.tasks.get(id))});
   onPick('#fRem',b=>save(id,{remind:+b.dataset.rm,remSent:[]}));
   onPick('#fNag',b=>save(id,{nag:+b.dataset.ng}));
@@ -853,12 +863,12 @@ function openTask(id){const t=S.tasks.get(id);if(!t)return;sheetId=id;
   bind('#fRep','change',e=>{const v=e.target.value;cus.hidden=v!=='custom';if(v==='custom')writeCus();else save(id,{repeat:v,seriesId:ser()})});
   bind('#fN','change',writeCus);bind('#fU','change',writeCus);
   bind('#fDays','click',e=>{const b=e.target.closest('button');if(!b)return;b.classList.toggle('on');writeCus()});
-  bind('#fStage','click',e=>{const b=e.target.closest('[data-st]');if(!b)return;sh.querySelector('#fWaitF').hidden=b.dataset.st!=='blocked';const cur=S.tasks.get(id);if(b.dataset.st==='done'&&cur.stage!=='done')complete(cur);else setStage(cur,b.dataset.st);drawSteps();sh.querySelectorAll('#fStage button').forEach(x=>x.classList.toggle('on',x===b))});
+  bind('#fStage','click',e=>{const b=e.target.closest('[data-st]');if(!b)return;const cur=S.tasks.get(id);if(b.dataset.st==='done'&&cur.stage!=='done'){if(needMe())return;complete(cur)}else setStage(cur,b.dataset.st);sh.querySelector('#fWaitF').hidden=b.dataset.st!=='blocked';drawSteps();sh.querySelectorAll('#fStage button').forEach(x=>x.classList.toggle('on',x===b))});
   sh.querySelectorAll('[data-vote]').forEach(b=>b.addEventListener('click',()=>{const [pid,n]=b.dataset.vote.split(':');const cur=S.tasks.get(id);const votes={...(cur.votes||{}),[pid]:+n};save(id,{votes});
     b.parentElement.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));avgLine(S.tasks.get(id))}));
   const fCal=sh.querySelector('#fCal');if(fCal)fCal.addEventListener('click',()=>exportICS(S.tasks.get(id)));
   bind('#fDel','click',e=>{const b=e.target;if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Tap again to delete';setTimeout(()=>{b.classList.remove('arm');b.textContent='Delete'},3000);return}
-    const old=S.tasks.get(id),path=pathOf('tasks',old);S.tasks.delete(id);closeSheet();render();chain(id,()=>S.db.doc(path).delete());
+    const old=S.tasks.get(id),path=pathOf('tasks',old);flushSheet=null;S.tasks.delete(id);closeSheet();render();chain(id,()=>S.db.doc(path).delete());
     toast('Chore deleted',()=>{const {id:_,priv,...rest}=old;S.tasks.set(id,old);render();chain(id,()=>S.db.doc(path).set(rest))})});
 }
 function exportICS(t){if(!t||!t.due)return;const d=t.due.replace(/-/g,'');const exact=/^\d\d?:\d\d$/.test(t.time||'');
@@ -889,7 +899,7 @@ function openTidy(){const keep=sh.scrollTop,items=tidyItems(),pre=datePresets().
 function tidyAct(a){const [k,id,...r]=a.split(':'),v=r.join(':'),t=S.tasks.get(id);if(!t)return;
   if(k==='due')save(id,{due:v,...(t.time&&typeof t.remind!=='number'?{remind:remDef()}:{})});
   else if(k==='cat')save(id,{projectId:v});
-  else if(k==='done')complete(t);
+  else if(k==='done'){if(needMe())return;complete(t)}
   else if(k==='del'){const path=pathOf('tasks',t);S.tasks.delete(id);render();chain(id,()=>S.db.doc(path).delete());
     toast('Chore deleted',()=>{const {id:_,priv,...rest}=t;S.tasks.set(id,t);render();chain(id,()=>S.db.doc(path).set(rest));if(!ov.hidden&&!sheetId)openTidy()})}
   if(!ov.hidden&&!sheetId)openTidy()}
@@ -1032,13 +1042,13 @@ document.addEventListener('click',e=>{
     if(t==='q'){S.q='';$('#q').value=''}else if(t==='who'){S.who.delete(v);LS.set('who2',[...S.who])}else if(t==='proj'){S.proj.delete(v);LS.set('proj',[...S.proj])}else{S[t]=false;if(t==='upcoming')LS.set('upcoming',false)}render();return}
   if(g('[data-qdrawer]')){S.drawer=!S.drawer;LS.set('drawer',S.drawer);renderQuick();return}
   if(g('label.cq')){try{$('#qDate').showPicker()}catch(_){}return}
-  if((el=g('[data-slot]'))||(el=g('[data-by]'))){const isBy=!!el.dataset.by;const raw=el.dataset.by||el.dataset.slot,cut=raw.indexOf(':'),tid=raw.slice(0,cut),w=raw.slice(cut+1);const t=S.tasks.get(tid);if(!t)return;
+  if((el=g('[data-slot]'))||(el=g('[data-by]'))){const isBy=!!el.dataset.by;if(!isBy&&needMe())return;const raw=el.dataset.by||el.dataset.slot,cut=raw.indexOf(':'),tid=raw.slice(0,cut),w=raw.slice(cut+1);const t=S.tasks.get(tid);if(!t)return;
     const key=isBy?'doneBy':'slotsDone';const s=new Set(t[key]||[]);s.has(w)?s.delete(w):s.add(w);const arr=[...s];
     const sd=isBy?(t.slotsDone||[]):arr,db=isBy?arr:(t.doneBy||[]);
     const sb=key==='slotsDone'?{slotsBy:slotsBy(t,arr)}:{};if(allDone(t,sd,db))complete(t,{[key]:arr,...sb});else save(tid,{[key]:arr,...sb});
     if(isBy&&s.has(w)&&!allDone(t,sd,db))toast((person(w)?.name||'Someone')+' is done · waiting on the rest');return}
   if((el=g('[data-snooze]'))){const t=S.tasks.get(el.dataset.snooze);if(!t)return;const prev=t.due||'';save(t.id,{due:addDays(today(),1)});toast('Moved to tomorrow',()=>save(t.id,{due:prev}));return}
-  if((el=g('[data-toggle]'))){e.stopPropagation();if(!S.me){openMe();toast('Pick who you are first, so the check-off counts for you');return}const t=S.tasks.get(el.dataset.toggle);if(t){if(t.missed){save(t.id,{missed:false,completedBy:[S.me].filter(Boolean)});toast('Marked done · '+t.title);return}
+  if((el=g('[data-toggle]'))){e.stopPropagation();if(needMe())return;const t=S.tasks.get(el.dataset.toggle);if(t){if(t.missed){save(t.id,{missed:false,completedBy:[S.me].filter(Boolean)});toast('Marked done · '+t.title);return}
     if(t.stage==='done'){setStage(t,'todo');return}
     if(nextStep(t)){checkStep(t,nextStep(t).id);return}
     const sl=slots(t),pp=whoL(t);
@@ -1072,7 +1082,7 @@ document.addEventListener('click',e=>{
   if(g('#suGo')){const names=[$('#su1').value,$('#su2').value].map(s=>s.trim()).filter(Boolean);if(!names.length)return toast('Add at least one name');
     const ids=names.map((n,i)=>addPerson(n,i));$('#su3').value.split(',').map(s=>s.trim()).filter(Boolean).forEach((n,i)=>addProject(n,i));
     render();openMe();return}
-  if((el=g('[data-cs]'))){const t=S.tasks.get(el.dataset.cs);if(t)checkStep(t,el.dataset.sid);return}
+  if((el=g('[data-cs]'))){if(needMe())return;const t=S.tasks.get(el.dataset.cs);if(t)checkStep(t,el.dataset.sid);return}
   if((el=g('[data-open]'))){openTask(el.dataset.open);return}
   if((el=g('[data-cal]'))){S.cal=el.dataset.cal;LS.set('cal2',S.cal);if(S.cal==='month')S.month=S.sel.slice(0,8)+'01';render();return}
   if((el=g('[data-day]'))){S.sel=el.dataset.day;S.draft.due=el.dataset.day;S.qOpen=true;render();return}

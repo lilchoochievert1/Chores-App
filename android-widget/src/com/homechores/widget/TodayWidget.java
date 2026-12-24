@@ -125,9 +125,8 @@ public class TodayWidget extends AppWidgetProvider {
     /** Show the tap right away (local only, safe inside BroadcastReceiver). */
     static synchronized void optimisticToggle(Context c, String id, boolean priv, String action) {
         try {
-            String before = prefs(c).getString("json", "");
-            prefs(c).edit().putString("before", before).apply();
-            JSONObject data = new JSONObject(before);
+            String cur = prefs(c).getString("json", "");
+            JSONObject data = new JSONObject(cur);
             JSONArray sections = data.getJSONArray("sections");
             for (int s = 0; s < sections.length(); s++) {
                 JSONArray items = sections.getJSONObject(s).getJSONArray("items");
@@ -151,9 +150,10 @@ public class TodayWidget extends AppWidgetProvider {
         }
     }
 
-    /** Put the list back the way it was before an unsaved tap. */
+    /** Put the list back to the last server-confirmed state after an unsaved tap. */
     private static void restore(Context c) {
-        prefs(c).edit().putString("json", prefs(c).getString("before", "")).apply();
+        String last = prefs(c).getString("server_json", prefs(c).getString("before", ""));
+        prefs(c).edit().putString("json", last).apply();
     }
 
     private static boolean send(Context c, String post) {
@@ -176,12 +176,13 @@ public class TodayWidget extends AppWidgetProvider {
                 int code = h.getResponseCode();
                 if (code == 200) {
                     try (InputStream in = h.getInputStream(); Scanner s = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
-                        prefs(c).edit().putString("json", s.hasNext() ? s.next() : "")
+                        String body = s.hasNext() ? s.next() : "";
+                        prefs(c).edit().putString("json", body).putString("server_json", body)
                             .putString("at", new SimpleDateFormat("h:mm a", Locale.US).format(new Date())).apply();
                     }
                     ok = true;
                 } else if (code == 401) {
-                    prefs(c).edit().remove("json").apply();
+                    prefs(c).edit().remove("json").remove("server_json").apply();
                     note = "Reconnect from Settings in the app.";
                     ok = true; // don't keep retrying an expired key
                 } else note = post == null ? "Couldn’t update." : "Couldn’t save. Tap ↻ and try again.";

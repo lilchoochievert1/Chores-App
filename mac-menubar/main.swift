@@ -39,7 +39,7 @@ struct Feed: Codable { let sections: [Sect] }
     var connected: Bool { !readKey().isEmpty }
     var count: Int { sections.filter { $0.title == "Overdue" || $0.title == "Today" }.flatMap { $0.items }.filter { $0.check != "done" }.count }
 
-    func load(post: [String: Any]? = nil) async {
+    func load(post: [String: Any]? = nil, fallback: [Sect]? = nil) async {
         let key = readKey()
         guard !key.isEmpty else { note = "Not connected."; return }
         var r = URLRequest(url: FEED); r.timeoutInterval = 12
@@ -53,18 +53,22 @@ struct Feed: Codable { let sections: [Sect] }
                 note = ""
                 at = Date().formatted(date: .omitted, time: .shortened)
             } else if code == 401 { sections = []; note = "Connection expired. Connect again from the app’s Settings." }
-            else { note = post == nil ? "Couldn’t update." : "Couldn’t save. Try ↻." }
+            else {
+                if let fallback { sections = fallback }
+                note = post == nil ? "Couldn’t update." : "Couldn’t save. Try ↻."
+            }
         } catch {
+            if let fallback { sections = fallback }
             note = post == nil ? "Offline." : "Offline, so that wasn’t saved."
-            if post != nil { await load() }
         }
     }
 
     func toggle(_ it: Item) {
+        let before = sections
         let want = it.check == "done" ? "uncheck" : "check"
         for s in sections.indices { for i in sections[s].items.indices where sections[s].items[i].uid == it.uid {
             sections[s].items[i].check = want == "check" ? "done" : "open"; sections[s].items[i].busy = true } }
-        Task { await load(post: ["id": it.id, "priv": it.priv, "action": want]) }
+        Task { await load(post: ["id": it.id, "priv": it.priv, "action": want], fallback: before) }
     }
 }
 

@@ -23,5 +23,5 @@ public class RefreshJob extends JobService {
         }).start();
         return true;
     }
-    @Override public boolean onStopJob(JobParameters p) { return p.getJobId() == 2; }
+    @Override public boolean onStopJob(JobParameters p) { return p.getJobId() != 1; }
 }

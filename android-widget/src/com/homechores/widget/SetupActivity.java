@@ -17,7 +17,7 @@ public class SetupActivity extends Activity {
         super.onCreate(b);
         Uri data = getIntent().getData();
         String key = data == null ? null : data.getQueryParameter("key");
-        if (key != null && key.length() > 20) TodayWidget.prefs(this).edit().putString("key", key).remove("json").apply();
+        if (key != null && key.length() > 20) TodayWidget.prefs(this).edit().putString("key", key).remove("json").remove("server_json").apply();
         boolean connected = !TodayWidget.prefs(this).getString("key", "").isEmpty();
 
         LinearLayout box = new LinearLayout(this);

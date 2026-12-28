@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<nav class="tabbar" aria-label="Views"><div class="tabs" id="tabs"><a href="#today" data-v="today">Today</a><a href="#list" data-v="all">All chores</a><a href="#calendar" data-v="calendar">Calendar</a></div></nav>
+<nav class="tabbar" aria-label="Views"><div class="tabs" id="tabs"><a href="#chores" data-v="chores">Chores</a><a href="#board" data-v="board">Board</a><a href="#calendar" data-v="calendar">Calendar</a></div></nav>
 <div class="add-scrim" id="addScrim"></div>
 <header class="top">
   <div class="addh"><b>New chore</b><button type="button" class="x" id="addClose" aria-label="Close">×</button></div>
@@ -24,7 +24,6 @@
   <div class="vhint" id="vhint" role="status" hidden></div>
   <div class="qk" id="qk"></div>
   <div class="hint" id="hint">Tip: you can also type <code>@name</code> · <code>#category</code> · <code>!1–4</code> · a day like <code>tue</code></div>
-  <button type="submit" form="addForm" class="add-save">Save</button>
 </header>
 <nav class="bar"><div class="bw">
   <div class="brand"><span class="logo"><img src="icon.svg" alt="">Home chores</span><div class="scope" id="scopeW" role="group" aria-label="Household or personal" hidden></div><span class="micons"><button type="button" class="mbtn" id="meBtn2" aria-label="Who are you?">?</button><button type="button" class="mbtn" id="setBtn2" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></span></div>

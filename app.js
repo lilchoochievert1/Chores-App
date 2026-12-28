@@ -98,7 +98,7 @@ function checkStep(t,sid){const before=stepsOf(t),x=before.find(y=>y.id===sid);i
 
 /* ---------- quick add ---------- */
 const WD=['sun','mon','tue','wed','thu','fri','sat'];
-S.fopen='';S.allv=LS.get('allv','list');S.qOpen=false;S.layout=LS.get('layout','fab');
+S.fopen='';S.allv=LS.get('allv','list');S.qOpen=false;S.layout='fab';
 function applyLayout(){const b=document.body;b.classList.remove('lay-bottom','lay-fab','lay-top','add-open');b.classList.add('lay-'+S.layout)}applyLayout();
 S.cal=LS.get('cal2','week');
 const freshDraft=()=>({assignee:null,due:'',projectId:'',pr:0,time:'',repeat:'',steps:null,inOrder:false});
@@ -116,29 +116,41 @@ $('#addForm').addEventListener('submit',e=>{e.preventDefault();const inp=$('#add
   if(t.repeat)t.seriesId=t.id;
   create(t);inp.value='';S.draft={...freshDraft(),priv:S.draft.priv};if(S.layout==='fab'&&matchMedia('(max-width:600px)').matches){document.body.classList.remove('add-open');S.qOpen=false;inp.blur()}renderQuick();toast('Added “'+t.title+'”'+(t.due?' · '+dueLabel(t):''));});
 function renderQuick(){const d=S.draft,td=today(),on=b=>b?'on':'';
-  const show=S.qOpen||S.drawer&&S.qOpen||!!$('#addIn').value||!!d.due&&S.qOpen;$('#hint').hidden=!show;if(!show){$('#qk').innerHTML='';return}
+  const show=S.qOpen||!!$('#addIn').value||!!d.due&&S.qOpen;$('#hint').hidden=!show;if(!show){S.qPop='';$('#qk').innerHTML='';return}
   const dw=defaultWho();const who=d.assignee===null?(dw?[dw]:[]):d.assignee;
   const pre=datePresets();
   const custom=d.due&&!pre.some(x=>x[0]===d.due);
-  const chip=(k,v,label,c,isOn,cat)=>`<button type="button" class="cq ${on(isOn)}${cat?' cat':''}"${cat?` style="--c:${esc(c)}"`:''} data-qa="${k}" data-qv="${esc(v)}" aria-pressed="${isOn}">${c&&!cat?`<i style="--c:${esc(c)}"></i>`:''}${esc(label)}</button>`;
+  const chip=(k,v,label,c,isOn)=>`<button type="button" class="cq ${on(isOn)}" data-qa="${k}" data-qv="${esc(v)}" aria-pressed="${isOn}">${c?`<i style="--c:${esc(c)}"></i>`:''}${esc(label)}</button>`;
   const dpv=draftPriv();const meChip=S.pmode==='mixed'&&myEmail()?chip('priv','1','🔒 Just me','',dpv):'';
+  const whoPerson=who.length===1?person(who[0]):null;
+  const whoLabel=dpv?'🔒 Just me':whoPerson?whoPerson.name:who.length>1&&d.mode!=='any'?'Both':'Either';
+  const whoColor=dpv?'':whoPerson?whoPerson.color:'';
+  const dateLabel=d.due?(pre.find(x=>x[0]===d.due)?.[1]||dueLabel({due:d.due})):'Anytime';
+  const dj=proj(d.projectId);const pj=(dj&&!!dj.priv===dpv?d.projectId:'')||defaultProj(dpv);
+  const extra=[d.projectId&&proj(d.projectId)?catName(proj(d.projectId)):'',d.time?fmtTime(d.time):'',d.repeat?repLabel(d.repeat):'',d.pr&&d.pr!==2?PR[d.pr]:''].filter(Boolean);
+  const pop=S.qPop||'';
   let h=d.steps?.length?`<div class="qr"><b>Steps</b><span class="meta" style="font-size:14px">${d.steps.map(x=>esc(x.title)).join(d.inOrder?' → ':' · ')}</span><button type="button" class="cq more" data-nosteps aria-label="Remove steps">✕</button></div>`:'';
-  h+=dpv?(meChip?`<div class="qr"><b>Who</b>${meChip}</div>`:''):`<div class="qr"><b>Who</b>${peopleL().map(p=>chip('assignee',p.id,p.name,p.color,who.length===1&&who[0]===p.id)).join('')}${chip('assignee','','Either','',!who.length||who.length>1&&d.mode==='any')}${peopleL().length>1?chip('assignee','both','Both','',who.length>1&&d.mode!=='any'):''}${meChip}</div>`;
-  const isFab=S.layout==='fab';const dj=proj(d.projectId);const pj=(dj&&!!dj.priv===dpv?d.projectId:'')||defaultProj(dpv);
-  const catRow=`<div class="qr"><b>Category</b>${projL().filter(p=>!!p.priv===dpv).map(p=>chip('projectId',p.id,catName(p),p.color,pj===p.id,1)).join('')}<button type="button" class="cq more" data-newcat="draft">+ New</button></div>`;
-  if(isFab)h+=catRow;
-  const rem=typeof d.remind==='number'?d.remind:remDef();
-  h+=`<div class="qwhen"><div class="qr"><b>Date</b>${pre.map(([v,n])=>chip('due',v,n,'',d.due===v)).join('')}<label class="cq ${on(custom)}">${custom?esc(dueLabel({due:d.due})):'Pick date…'}<input type="date" id="qDate" value="${custom?esc(d.due):''}" aria-label="Pick a due date"></label></div>
-    <div class="qr"><b>Time</b><input type="time" id="qTime" value="${isClock(d.time)?d.time.split(',')[0]:''}" aria-label="Exact time">${isClock(d.time)?`<input type="time" id="qTime2" value="${d.time.split(',')[1]||''}" aria-label="Second time (optional)" title="Second time">`:''}${[['','Any time'],['morning','Morning'],['afternoon','Afternoon'],['evening','Evening'],['night','Night']].map(([v,n])=>chip('time',v,n,'',v?d.time.split(',').includes(v):!d.time)).join('')}</div>
-    <div class="qr"><b>Repeat</b>${[['','No'],['daily','Daily'],['weekdays','Weekdays'],['weekly','Weekly'],['biweekly','Every 2 wks'],['monthly','Monthly']].map(([v,n])=>chip('repeat',v,n,'',d.repeat===v)).join('')}${d.repeat&&!['daily','weekdays','weekly','biweekly','monthly'].includes(d.repeat)?chip('repeat',d.repeat,repLabel(d.repeat),'',true):''}</div>
-    ${d.time?`<div class="qr"><b>Remind</b>${REM.map(([m,n])=>chip('remind',m,n,'',rem===m)).join('')}</div>
-    <div class="qr"><b>If not done</b>${[[0,'Off'],[30,'30 min'],[60,'1 hr'],[120,'2 hr']].map(([m,n])=>chip('nag',m,n,'',(d.nag||0)===m)).join('')}</div>`:''}</div>`;
-  if(S.drawer){
-    h+=`<div class="drawer">${isFab?'':catRow}
-    <div class="qr"><b>Priority</b>${[1,2,3,4].map(n=>chip('pr',n,PR[n],PRC[n],(d.pr||2)===n)).join('')}</div></div>`}
-  h+=`<div class="qr"><button type="button" class="cq more" data-qdrawer aria-expanded="${S.drawer}">${S.drawer?'Fewer options ▴':'More options ▾'}</button></div>`;
+  h+=`<div class="qstrip">
+    <button type="button" class="qp ${pop==='who'?'open':''} ${whoPerson||dpv?'set':''}" data-qpop="who" aria-expanded="${pop==='who'}">${whoColor?`<i style="--c:${esc(whoColor)}"></i>`:''}${esc(whoLabel)} <span class="car">▾</span></button>
+    <button type="button" class="qp ${pop==='date'?'open':''} ${d.due?'set':''}" data-qpop="date" aria-expanded="${pop==='date'}">${esc(dateLabel)} <span class="car">▾</span></button>
+    <button type="button" class="qp ${pop==='more'?'open':''} ${extra.length?'set':''}" data-qpop="more" aria-expanded="${pop==='more'}">${extra.length?esc(extra.join(' · ')):'More'} <span class="car">${pop==='more'?'▴':'▾'}</span></button>
+  </div>`;
+  if(pop==='who'){
+    h+=`<div class="qpop"><div class="qr">${dpv?meChip:`${peopleL().map(p=>chip('assignee',p.id,p.name,p.color,who.length===1&&who[0]===p.id)).join('')}${chip('assignee','','Either','',!who.length||who.length>1&&d.mode==='any')}${peopleL().length>1?chip('assignee','both','Both','',who.length>1&&d.mode!=='any'):''}${meChip}`}</div></div>`;
+  }else if(pop==='date'){
+    h+=`<div class="qpop"><div class="qr">${pre.map(([v,n])=>chip('due',v,n,'',d.due===v)).join('')}<label class="cq ${on(custom)}">${custom?esc(dueLabel({due:d.due})):'Pick date…'}<input type="date" id="qDate" value="${custom?esc(d.due):''}" aria-label="Pick a due date"></label></div></div>`;
+  }else if(pop==='more'){
+    const rem=typeof d.remind==='number'?d.remind:remDef();
+    h+=`<div class="qpop">
+      <div class="qr"><b>Category</b>${projL().filter(p=>!!p.priv===dpv).map(p=>chip('projectId',p.id,catName(p),'',pj===p.id)).join('')}<button type="button" class="cq more" data-newcat="draft">+ New</button></div>
+      <div class="qr"><b>Time</b><input type="time" id="qTime" value="${isClock(d.time)?d.time.split(',')[0]:''}" aria-label="Exact time">${isClock(d.time)?`<input type="time" id="qTime2" value="${d.time.split(',')[1]||''}" aria-label="Second time (optional)" title="Second time">`:''}${[['','Any time'],['morning','Morning'],['afternoon','Afternoon'],['evening','Evening'],['night','Night']].map(([v,n])=>chip('time',v,n,'',v?d.time.split(',').includes(v):!d.time)).join('')}</div>
+      ${d.time?`<div class="qr"><b>Remind</b>${REM.map(([m,n])=>chip('remind',m,n,'',rem===m)).join('')}</div>
+      <div class="qr"><b>If not done</b>${[[0,'Off'],[30,'30 min'],[60,'1 hr'],[120,'2 hr']].map(([m,n])=>chip('nag',m,n,'',(d.nag||0)===m)).join('')}</div>`:''}
+      <div class="qr"><b>Repeat</b>${[['','No'],['daily','Daily'],['weekdays','Weekdays'],['weekly','Weekly'],['biweekly','Every 2 wks'],['monthly','Monthly']].map(([v,n])=>chip('repeat',v,n,'',d.repeat===v)).join('')}${d.repeat&&!['daily','weekdays','weekly','biweekly','monthly'].includes(d.repeat)?chip('repeat',d.repeat,repLabel(d.repeat),'',true):''}</div>
+      <div class="qr"><b>Priority</b>${[1,2,3,4].map(n=>chip('pr',n,PR[n],'',(d.pr||2)===n)).join('')}</div></div>`;
+  }
   $('#qk').innerHTML=h;}
-document.addEventListener('change',e=>{if(e.target.id==='qDate'){S.draft.due=e.target.value;renderQuick()}else if(e.target.id==='qTime'||e.target.id==='qTime2')S.draft.time=clocks($('#qTime').value,$('#qTime2')?.value)});
+document.addEventListener('change',e=>{if(e.target.id==='qDate'){S.draft.due=e.target.value;S.qPop='';renderQuick()}else if(e.target.id==='qTime'||e.target.id==='qTime2')S.draft.time=clocks($('#qTime').value,$('#qTime2')?.value)});
 // Redraw after the time picker closes, not while it's open.
 document.addEventListener('focusout',e=>{if(e.target.id==='qTime'||e.target.id==='qTime2')setTimeout(()=>{if(!/^qTime/.test(document.activeElement?.id||''))renderQuick()},150)});
 
@@ -230,21 +242,18 @@ document.addEventListener('focusout',e=>{if(e.target.id==='qTime'||e.target.id==
   else if(e.key==='Escape'){close()}});
  ul.addEventListener('pointerdown',e=>{const li=e.target.closest('li');if(!li)return;e.preventDefault();pick(+li.dataset.i)});}
 /* ---------- render ---------- */
-function view(){readLink();const h=location.hash.slice(1);return['today','list','calendar','board'].includes(h)?h:'today'}
+function view(){readLink();const h=location.hash.slice(1)||S.view||'';return h==='board'||h==='calendar'?h:'chores'}
+$('#tabs').addEventListener('click',e=>{const a=e.target.closest('a[data-v]');if(!a)return;e.preventDefault();S.view=a.dataset.v;try{location.hash=a.dataset.v}catch(_){}render()});
 function renderScope(){const w=$('#scopeW');w.hidden=S.pmode==='mixed'||!myEmail();
   w.innerHTML=[['home','Home'],['mine','Personal']].map(([k,n])=>`<button type="button" class="${S.scope===k?'on':''}" data-scope="${k}" aria-pressed="${S.scope===k}">${n}</button>`).join('')}
 function render(){renderScope();renderTop();renderFilters();renderQuick();
-  const v=view(),all=v==='list'||v==='board';if(all&&S.allv!==v){S.allv=v;LS.set('allv',v)}
-  document.querySelectorAll('#tabs a').forEach(a=>{a.classList.toggle('on',a.dataset.v===(all?'all':v));if(a.dataset.v==='all')a.href='#'+(S.allv||'list')});
+  const v=view();
+  document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   const m=$('#view');
   if(!S.db){m.innerHTML=S.ok===null?`<div class="msg">Can’t reach the database yet. Check your connection; this page will update when it connects.</div>`:`<div class="msg">Loading your chores…</div>`;return}
   if(S.got<3){m.innerHTML='<div class="msg">Loading your chores…</div>';return}
   if(!S.people.size){m.innerHTML=setupHTML();return}
-  const nt=all?tidyItems().length:0;
-  const dl=S.sort==='priority'?(S.rev?'Lowest first ↑':'Highest first ↓'):(S.rev?'Latest first ↑':'Soonest first ↓');
-  const sortCtrl=v==='list'?`<div class="seg"><button type="button" data-sort="priority" class="${S.sort==='priority'?'on':''}">Important</button><button type="button" data-sort="date" class="${S.sort!=='priority'?'on':''}">Date</button></div><button type="button" class="nb sm" data-dir aria-label="${esc(dl)}" title="${esc(dl)}">${S.rev?'↑':'↓'}</button><button type="button" class="chip-f sm ${S.grp==='cat'?'on':''}" data-grp aria-pressed="${S.grp==='cat'}">By category</button>`:'';
-  const sw=all?`<div class="vrow"><div class="tabs vsw" role="group" aria-label="Layout"><a href="#list" class="${v==='list'?'on':''}">List</a><a href="#board" class="${v==='board'?'on':''}">Board</a></div>${sortCtrl}${nt?`<button type="button" class="chip-f sm tidyb" data-tidy>🧹 Tidy up · ${nt}</button>`:''}</div>`:'';
-  m.innerHTML=sw+(v==='calendar'?calHTML():v==='board'?boardHTML():v==='today'?todayHTML():listHTML());openLink();}
+  m.innerHTML=(v==='calendar'?calHTML():v==='board'?boardHTML():todayHTML());openLink();}
 function renderTop(){{const me=person(S.me),b=$('#meBtn2');b.textContent=me?(me.name||'?').trim().charAt(0).toUpperCase():'?';b.classList.toggle('me',!!me);b.style.setProperty('--c',me?.color||'');b.setAttribute('aria-label',me?'You are '+me.name+'. Change':'Who are you?')}
   const me=person(S.me);$('#meBtn').textContent=me?'I’m '+me.name:'Who are you?';
   if(!S.db||S.got<3){$('#stat').textContent=S.ok===null?'Offline':'Connecting…';return}
@@ -265,13 +274,13 @@ function renderFilters(){
   const w=[['me','Mine',''],...peopleL().map(p=>[p.id,p.name,p.color]),['none','Either','']];
   $('#who').innerHTML=`<button class="chip-f ${S.who.size?'':'on'}" data-who="">Everyone</button>`+w.map(([k,n,c])=>`<button class="chip-f ${S.who.has(k)?'on':''}" data-who="${esc(k)}" aria-pressed="${S.who.has(k)}">${c?`<i style="--c:${esc(c)}"></i>`:''}${esc(n)}</button>`).join('');
   const ps=projL();
-  $('#filt').innerHTML=`<button class="chip-f ${S.proj.size?'':'on'}" data-proj="">All categories</button>`+ps.map(p=>`<button class="chip-f cat ${S.proj.has(p.id)?'on':''}" style="--c:${esc(p.color)}" data-proj="${esc(p.id)}" aria-pressed="${S.proj.has(p.id)}">${esc(catName(p))}</button>`).join('')+
+  $('#filt').innerHTML=`<button class="chip-f ${S.proj.size?'':'on'}" data-proj="">All categories</button>`+ps.map(p=>`<button class="chip-f ${S.proj.has(p.id)?'on':''}" data-proj="${esc(p.id)}" aria-pressed="${S.proj.has(p.id)}">${esc(catName(p))}</button>`).join('')+
    `<button class="chip-f" data-newcat="filter" style="border-style:dashed">+ Category</button>`;}
 function metaHTML(t,showProj,inToday){const ws=whoL(t).map(person).filter(Boolean),pj=proj(t.projectId);const bits=[];
   if(each(t)&&!stepsOf(t).length&&t.stage!=='done'&&slots(t).length<2)bits.push(ws.map(p=>{const on=(t.doneBy||[]).includes(p.id);return `<button type="button" class="slot ${on?'on':''}" data-by="${esc(t.id)}:${esc(p.id)}" aria-pressed="${on}" style="border-color:${esc(p.color)}">${esc(p.name)}</button>`}).join(''));
   else if(t.priv){if(S.pmode==='mixed')bits.push('<span>🔒 Personal</span>')}
   else if(!isEither(t)&&ws.length)bits.push(ws.map(p=>`<span class="who" style="--c:${esc(p.color)}">${esc(p.name)}</span>`).join(''));
-  if(showProj&&pj)bits.push(emo(pj)?`<span title="${esc(pj.name)}" aria-label="${esc(pj.name)}">${esc(emo(pj))}</span>`:`<span class="pj" style="--c:${esc(pj.color)}">${esc(pj.name)}</span>`);
+  if(showProj&&pj)bits.push(emo(pj)?`<span title="${esc(pj.name)}" aria-label="${esc(pj.name)}">${esc(emo(pj))}</span>`:`<span class="pj">${esc(pj.name)}</span>`);
   if(t.missed)bits.push('<span class="od">Missed</span>');
   if(inToday&&t.due===today()){if(t.time)bits.push(`<span>${esc(fmtTime(t.time))}</span>`)}
   else if(t.due)bits.push(`<span class="${overdue(t)?'od':''}">${overdue(t)?'Overdue · ':''}${esc(dueLabel(t))}</span>`);
@@ -279,7 +288,7 @@ function metaHTML(t,showProj,inToday){const ws=whoL(t).map(person).filter(Boolea
   if(t.repeat)bits.push(`<span title="${esc(repLabel(t.repeat))}" aria-label="${esc(repLabel(t.repeat))}">↻</span>`);
   const st=stepsOf(t);if(st.length&&t.stage!=='done'){const n=nextStep(t),w=n&&person(n.who);if(n)bits.push(`<span class="nxt">Next: ${esc(n.title)}${w?' ('+esc(w.name)+')':''}</span>`)}
   const sl=slots(t);if(sl.length>1&&!st.length&&t.stage!=='done')bits.push(sl.map(w=>`<button type="button" class="slot ${(t.slotsDone||[]).includes(w)?'on':''}" data-slot="${esc(t.id)}:${w}" aria-pressed="${(t.slotsDone||[]).includes(w)}">${slName(w)}</button>`).join(''));
-  if(t.stage==='doing'||t.stage==='blocked')bits.push(`<span class="stg" style="color:${STC[t.stage]}">${t.stage==='doing'?'In progress':'Blocked'+(t.waiting?' · waiting on '+esc(t.waiting):'')}</span>`);
+  if(t.stage==='doing'||t.stage==='blocked')bits.push(`<span class="stg">${t.stage==='doing'?'In progress':'Blocked'+(t.waiting?' · waiting on '+esc(t.waiting):'')}</span>`);
   if(overdue(t))bits.push(`<button type="button" class="snz" data-snooze="${esc(t.id)}" aria-label="Move to tomorrow">Tomorrow →</button>`);
   return bits.join('')}
 function progress(t){const sl=slots(t),pp=whoL(t),st=stepsOf(t);if(st.length)return{n:st.filter(x=>x.done).length,of:st.length,step:nextStep(t)};if(sl.length>1){const n=sl.filter(x=>(t.slotsDone||[]).includes(x)).length;return{n,of:sl.length,next:sl.find(x=>!(t.slotsDone||[]).includes(x))}}
@@ -287,7 +296,7 @@ function progress(t){const sl=slots(t),pp=whoL(t),st=stepsOf(t);if(st.length)ret
 function rowHTML(t,showProj,inToday){const l=lvl(t);const pg=t.stage!=='done'&&progress(t);
   const lab=t.stage==='done'?'Mark not done':pg&&pg.step?'Check off '+pg.step.title:pg&&pg.next?'Check off '+slName(pg.next).toLowerCase():pg?'Mark done for you':'Mark done';
   const m=metaHTML(t,showProj,inToday);
-  return `<div class="row ${t.stage==='done'?'done':''}" data-open="${esc(t.id)}"><button class="chk ${pg&&pg.n?'part':''}" ${pg?`style="--p:${pg.n/pg.of}"`:''} data-toggle="${esc(t.id)}" aria-label="${esc(lab)}"></button><div class="rt"><div class="tt">${esc(t.title)}</div>${m?`<div class="meta">${m}</div>`:''}</div>${l>2?`<span class="pri p${l}">${PR[l]}</span>`:''}</div>`}
+  return `<div class="row ${t.stage==='done'?'done':''}" data-open="${esc(t.id)}"><button class="chk ${pg&&pg.n?'part':''}" ${pg?`style="--p:${pg.n/pg.of}"`:''} data-toggle="${esc(t.id)}" aria-label="${esc(lab)}"></button><div class="rt"><div class="tt">${esc(t.title)}</div>${m?`<div class="meta">${m}</div>`:''}</div>${l>2?`<span class="pri p${l}" title="${PR[l]} priority" aria-label="${PR[l]} priority">${l===4?'!!':'!'}</span>`:''}</div>`}
 function doneBox(items,label){if(!items.length)return'';return `<details class="donebox" id="t-done" data-donebox ${S.doneOpen?'open':''}><summary>${label} (${items.length})</summary><div class="rcard">${items.map(t=>rowHTML(t,true)).join('')}</div></details>`}
 // Routines stay out of the way until they're due. Calendar, search and "Recurring only" still show them.
 const tucked=t=>!S.upcoming&&!S.rec&&!S.q&&!!t.repeat&&t.due>today()&&(t.stage||'todo')==='todo';
@@ -295,24 +304,36 @@ const current=()=>visible().filter(t=>!tucked(t));
 function listHTML(){const all=current().sort(cmp),ts=all.filter(t=>t.stage!=='done'),dn=all.filter(t=>t.stage==='done').sort((a,b)=>(b.completedAt||0)-(a.completedAt||0));
   if(!ts.length)return `<div class="msg">${dn.length?'Everything here is done.':S.tasks.size?'Nothing matches these filters.':'No chores yet. Add the first one above.'}</div>`+doneBox(dn,'Done');
   const byCat=S.grp==='cat';let groups;
-  if(byCat){const m=new Map();for(const t of ts){const p=proj(t.projectId),k=p?p.id:'';if(!m.has(k))m.set(k,{name:p?catName(p):'No category',c:p?p.color:'var(--line)',items:[]});m.get(k).items.push(t)}groups=[...m.values()]}
+  if(byCat){const m=new Map();for(const t of ts){const p=proj(t.projectId),k=p?p.id:'';if(!m.has(k))m.set(k,{name:p?catName(p):'No category',c:'var(--line)',items:[]});m.get(k).items.push(t)}groups=[...m.values()]}
   else{const td=today(),m=new Map();
-    const key=S.sort==='priority'?t=>{if(overdue(t))return['Overdue','var(--red)'];const l=lvl(t);return[PR[l],PRC[l]]}
-      :t=>!t.due?['No date','var(--line)']:t.due<td?['Overdue','var(--red)']:t.due===td?['Today','var(--ink)']:t.due===addDays(td,1)?['Tomorrow','#3b82f6']:t.due<=addDays(td,7)?['Next 7 days','#64748b']:['Later','#9a958a'];
+    const key=S.sort==='priority'?t=>{if(overdue(t))return['Overdue','var(--red)'];const l=lvl(t);return[PR[l],'var(--line)']}
+      :t=>!t.due?['No date','var(--line)']:t.due<td?['Overdue','var(--red)']:t.due===td?['Today','var(--ink)']:t.due===addDays(td,1)?['Tomorrow','var(--mut)']:t.due<=addDays(td,7)?['Next 7 days','var(--mut)']:['Later','var(--line)'];
     for(const t of ts){const [n,c]=key(t);if(!m.has(n))m.set(n,{name:n,c,items:[]});m.get(n).items.push(t)}groups=[...m.values()];if(S.sort==='priority'&&!S.rev)groups.sort((a,b)=>(b.name==='Overdue')-(a.name==='Overdue'))}
   return groups.filter(g=>g.items.length).map(g=>`<section class="grp"><h2><i style="--c:${esc(g.c)}"></i>${esc(g.name)} <span>${g.items.length}</span></h2><div class="rcard">${g.items.map(t=>rowHTML(t,!byCat)).join('')}</div></section>`).join('')+doneBox(dn,'Done')}
 function todayHTML(){const td=today(),all=current(),open=all.filter(t=>t.stage!=='done');
-  const od=open.filter(overdue).sort(cmp),now=open.filter(t=>t.due===td).sort(cmp),soon=open.filter(t=>t.due>td&&t.due<=addDays(td,3)).sort(cmp);
+  const isFocus=t=>overdue(t)||t.due===td||lvl(t)>=3;
+  const focus=open.filter(isFocus).sort((a,b)=>(overdue(b)-overdue(a))||(b.due===td)-(a.due===td)||cmp(a,b));
+  const rest=open.filter(t=>!isFocus(t));
+  const soon=rest.filter(t=>t.due>td&&t.due<=addDays(td,3)).sort(cmp);
+  const later=rest.filter(t=>!t.due||t.due>addDays(td,3)).sort(cmp);
   const doneT=all.filter(t=>t.stage==='done'&&!t.missed&&t.completedAt&&ymd(new Date(t.completedAt))===td);
+  const nt=tidyItems().length;
   const sec=(cls,title,items,empty,id)=>`<section class="tsec ${cls}" id="${id}"><h2>${title} <span>${items.length}</span></h2>${items.length?`<div class="rcard">${items.map(t=>rowHTML(t,true,id==='t-today')).join('')}</div>`:`<div class="meta">${empty}</div>`}</section>`;
   const wk=Date.now()-7*864e5,cnt={};for(const t of S.tasks.values())if(!t.priv&&!t.missed&&t.stage==='done'&&(t.completedAt||0)>=wk){const sb=Object.values(t.slotsBy||{}),stp=stepsOf(t).map(x=>x.by).filter(Boolean),by=stp.length?stp:sb.length?sb:(t.completedBy&&t.completedBy.length)?t.completedBy:whoL(t);by.forEach(p=>cnt[p]=(cnt[p]||0)+1)}
   const max=Math.max(1,...Object.values(cnt));
   const tally=peopleL().map(p=>`<div><span>${esc(p.name)}</span><i style="--c:${esc(p.color)};width:${Math.max(4,Math.round((cnt[p.id]||0)/max*100))}%"></i><em>${cnt[p.id]||0}</em></div>`).join('');
-  const tile=(k,n,l,c)=>`<button type="button" class="${c}" data-jump="${k}" aria-label="${n} ${l}, show"><b>${n}</b><span>${l}</span></button>`;
-  return `<div class="hero">${od.length?tile('t-od',od.length,'overdue','o'):''}${tile('t-today',now.length,'today','')}${tile('t-soon',soon.length,'soon','')}${tile('t-done',doneT.length,'done','')}</div>
-  ${od.length?sec('od','Overdue',od,'','t-od'):''}${sec('','Today',now,'Nothing due today. Nice.','t-today')}${sec('','Coming up',soon,'Nothing in the next 3 days.','t-soon')}
+  const dayStr=new Date().toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+  const digest=`<section class="tsec digest-sec" id="t-today">
+    <div class="dig-top"><div><h2>Today</h2><span class="meta">${esc(dayStr)}</span></div>${nt?`<button type="button" class="chip-f sm tidyb" data-tidy>🧹 Tidy up · ${nt}</button>`:''}</div>
+    ${focus.length?`<div class="rcard digest-card">${focus.map(t=>rowHTML(t,true,true)).join('')}</div>`:`<div class="rcard digest-empty">Nothing overdue, due today, or marked important. Nice.</div>`}
+  </section>`;
+  const hasRest=soon.length||later.length;
+  const divider=hasRest?`<div class="sec-div"><span>Coming up &amp; later</span></div>`:'';
+  return `${digest}${divider}
+  ${soon.length?sec('','Coming up',soon,'','t-soon'):''}
+  ${later.length?sec('','Later',later,'','t-later'):''}
   ${doneT.length?'':'<div id="t-done"></div>'}${doneBox(doneT.sort((a,b)=>(b.completedAt||0)-(a.completedAt||0)),'Done today')}
-  ${S.pmode!=='mixed'&&S.scope==='mine'?'':`<section class="tsec"><h2>Done in the last 7 days</h2><div class="tal">${tally}</div></section>`}`}
+  ${S.pmode!=='mixed'&&S.scope==='mine'?'':`<section class="tsec"><h2>Done in the last 7 days</h2><div class="rcard"><div class="tal">${tally}</div></div></section>`}`}
 function weekHTML(byDay,td){const s=pd(S.sel);s.setDate(s.getDate()-s.getDay());let out='';
   for(let i=0;i<7;i++){const d=new Date(s);d.setDate(s.getDate()+i);const k=ymd(d);const items=(byDay[k]||[]).sort(cmp);
     out+=`<div class="wday ${k===td?'tod':''} ${k===S.sel?'sel':''}" data-drop="date:${k}" data-day="${k}"><div class="wh"><b>${d.toLocaleDateString(undefined,{weekday:'short'})}</b> <span class="dn">${d.getDate()}</span></div>${items.map(t=>chipHTML(t).replace('class="ch','class="ch wk')).join('')||'<span class="we">—</span>'}</div>`}
@@ -582,6 +603,85 @@ function groupGo(){const p=groupPlan;if(!p)return;let id=p.target;
   p.members.forEach(m=>nestInto(m,id));groupPlan=null;closeSheet();toast('Grouped under “'+p.name+'”')}
 function openMe(){sheetId=null;sh.innerHTML=`<h2><span>Who’s using this device?</span><button class="x" data-close aria-label="Close">×</button></h2><p class="meta" style="font-size:15px">This decides what “Mine” shows and whose vote a new chore gets. It’s remembered on this device only.</p><div class="seg">${peopleL().map(p=>`<button data-me="${esc(p.id)}" class="${S.me===p.id?'on':''}">${esc(p.name)}</button>`).join('')||'<span class="meta">Add people in Settings first.</span>'}</div>`;ov.hidden=false}
 const swBank=(k,id,cur)=>`<div class="swb" data-swb="${k}:${esc(id)}" hidden>${PAL.map(c=>`<button type="button" data-swp="${k}:${esc(id)}:${c}" style="--c:${c}" class="${c.toLowerCase()===String(cur||'').toLowerCase()?'on':''}" aria-label="Color ${c}"></button>`).join('')}<label class="swc" title="Custom color">+<input type="color" value="${esc(cur)}" data-${k}="${esc(id)}" aria-label="Custom color"></label></div>`;
+function ghIssueUrl(kind,text,who,ctx){
+  const tag=kind==='bug'?'Bug':kind==='confusing'?'UX':'Idea';
+  const title=`[${tag}] `+text.split('\n')[0].slice(0,72);
+  const body=`${text}\n\n---\n- From: ${who||'Household'}\n- Context: ${ctx}`;
+  return 'https://github.com/lilchoochievert1/Chores-App/issues/new?'+new URLSearchParams({title,body}).toString()}
+async function captureShot(){
+  try{
+    const w=Math.max(320,innerWidth),h=Math.max(320,innerHeight),sy=scrollY||0;
+    let css='';
+    for(const sheet of document.styleSheets){try{for(const r of sheet.cssRules)css+=r.cssText+'\n'}catch(e){}}
+    const clone=document.body.cloneNode(true);
+    clone.querySelectorAll('script,#ov,#toast,#gate,#addScrim').forEach(el=>el.remove());
+    // Inline or strip non-data-URI images so SVG foreignObject never taints the canvas
+    clone.querySelectorAll('img').forEach(img=>{
+      const s=img.getAttribute('src')||'';
+      if(s&&!s.startsWith('data:')){
+        const orig=[...document.images].find(x=>x.getAttribute('src')===s&&x.complete&&x.naturalWidth);
+        if(orig){try{const ic=document.createElement('canvas');ic.width=orig.naturalWidth;ic.height=orig.naturalHeight;ic.getContext('2d').drawImage(orig,0,0);img.setAttribute('src',ic.toDataURL('image/png'));return}catch(e){}}
+        img.remove();
+      }
+    });
+    const bg=getComputedStyle(document.body).backgroundColor||'#fff';
+    const xhtml=new XMLSerializer().serializeToString(clone);
+    const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${w}px;height:${h}px;overflow:hidden;background:${bg}"><style>${css.replace(/<\/style>/gi,'')}</style><div style="transform:translateY(${-sy}px)">${xhtml}</div></div></foreignObject></svg>`;
+    const url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url});
+    const maxW=480,sc=Math.min(1,maxW/w),cw=Math.round(w*sc),ch=Math.round(h*sc);
+    const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
+    const ctx2=cv.getContext('2d');ctx2.fillStyle=bg;ctx2.fillRect(0,0,cw,ch);ctx2.drawImage(img,0,0,cw,ch);
+    const out=cv.toDataURL('image/jpeg',0.65);
+    return out.length<=190000?out:cv.toDataURL('image/jpeg',0.45);
+  }catch(e){return ''}
+}
+function openFeedback(){sheetId=null;
+  const shotP=captureShot();
+  const plat=/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Android/.test(navigator.userAgent)?'Android':/Macintosh/.test(navigator.userAgent)?'Mac':'Web';
+  const ctx=`${view()} · ${S.pmode==='mixed'?'mixed':S.scope} · ${innerWidth}×${innerHeight} · ${plat}`;
+  const who=person(S.me)?.name||'';
+  let kind='idea',shot='';
+  sh.innerHTML=`<h2><span>Feedback</span><button class="x" data-close aria-label="Close">×</button></h2>
+  <div class="f"><span>What kind?</span><div class="seg" id="fbKind"><button type="button" data-fk="idea" class="on" aria-pressed="true">Idea</button><button type="button" data-fk="bug" aria-pressed="false">Bug</button><button type="button" data-fk="confusing" aria-pressed="false">Confusing</button></div></div>
+  <label class="f"><span>Note</span><textarea id="fbTxt" placeholder="What felt clunky, broken, or missing?"></textarea></label>
+  <div class="meta" style="margin:-6px 0 10px">Includes: ${esc(ctx)}${who?' · '+esc(who):''}</div>
+  <div class="fb-shot-row" id="fbShotRow" hidden><label class="fb-shot-chk"><input type="checkbox" id="fbIncShot" checked><span>Include screenshot</span></label><img id="fbShotImg" class="fb-thumb" alt="Captured screen preview"></div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:16px"><button type="button" class="pill" id="fbSend" style="background:var(--ink);color:var(--bg);border-color:var(--ink)">Send feedback</button><a class="meta" id="fbGh" target="_blank" rel="noopener" style="text-decoration:underline;cursor:pointer">or open GitHub issue ↗</a></div>
+  ${window.__fb?.app?`<details class="fold" id="fbBox"><summary>Submitted feedback <span id="fbCnt">Loading…</span></summary><div class="fold-b" id="fbList"><div class="meta" style="padding-bottom:8px">Loading…</div></div></details>`:''}`;
+  ov.hidden=false;
+  const txt=sh.querySelector('#fbTxt'),send=sh.querySelector('#fbSend'),gh=sh.querySelector('#fbGh');
+  const shotRow=sh.querySelector('#fbShotRow'),incShot=sh.querySelector('#fbIncShot'),shotImg=sh.querySelector('#fbShotImg');
+  shotP.then(data=>{if(!data||!sh.contains(shotRow))return;shot=data;shotImg.src=data;shotRow.hidden=false});
+  incShot?.addEventListener('change',()=>{shotImg.classList.toggle('off',!incShot.checked)});
+  const showZoom=src=>{if(!src)return;const z=document.createElement('div');z.className='fb-zoom';z.innerHTML=`<img src="${src}" alt="Feedback screenshot"><button type="button" class="x" aria-label="Close">×</button>`;z.addEventListener('click',()=>z.remove());document.body.appendChild(z)};
+  shotImg?.addEventListener('click',()=>showZoom(shot));
+  const syncGh=()=>{gh.href=ghIssueUrl(kind,txt.value.trim()||'Feedback from Home chores',who,ctx)};
+  syncGh();txt.addEventListener('input',syncGh);
+  sh.querySelector('#fbKind').addEventListener('click',e=>{const b=e.target.closest('[data-fk]');if(!b)return;kind=b.dataset.fk;
+    sh.querySelectorAll('#fbKind button').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)});syncGh()});
+  const loadList=()=>{const list=sh.querySelector('#fbList'),cnt=sh.querySelector('#fbCnt');if(!list||!window.__fb?.app)return;
+    window.__fb.app({op:'listFeedback'}).then(({items=[]})=>{
+      const open=items.filter(x=>x.status!=='done').length;
+      cnt.textContent=items.length?`${open} open · ${items.length} total`:'None yet';
+      list.innerHTML=items.length?items.map(x=>{const dn=x.status==='done',dt=x.createdAt?new Date(x.createdAt).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'';
+        return `<div class="fb-item ${dn?'done':''}" data-fid="${esc(x.id)}"><div class="fb-top"><span class="fb-tag ${esc(x.kind)}">${esc(x.kind||'idea')}</span><span>${esc(x.who||'Someone')}${dt?' · '+esc(dt):''}</span>${x.context?`<span>· ${esc(x.context)}</span>`:''}</div><div class="fb-msg">${esc(x.text)}</div>${x.screenshot?`<img class="fb-thumb fb-item-shot" src="${esc(x.screenshot)}" alt="Attached screenshot">`:''}<div class="fb-act"><button type="button" data-fres="${dn?0:1}">${dn?'Reopen':'Mark done'}</button><a href="${esc(ghIssueUrl(x.kind,x.text,x.who,x.context||''))}" target="_blank" rel="noopener">GitHub issue ↗</a></div></div>`}).join('')
+      :'<div class="meta" style="padding-bottom:8px">No feedback submitted yet.</div>';
+    }).catch(()=>{cnt.textContent='Unavailable';list.innerHTML='<div class="meta" style="padding-bottom:8px">Deploy functions to store feedback in-app, or use the GitHub issue link above.</div>'})};
+  sh.querySelector('#fbList')?.addEventListener('click',async e=>{
+    const im=e.target.closest('.fb-item-shot');if(im){showZoom(im.src);return}
+    const b=e.target.closest('[data-fres]');if(!b)return;
+    const id=b.closest('[data-fid]')?.dataset.fid;if(!id)return;b.disabled=true;
+    try{await window.__fb.app({op:'resolveFeedback',id,done:b.dataset.fres==='1'});loadList()}
+    catch(err){b.disabled=false;toast(err?.message||'Couldn’t update')}});
+  send.addEventListener('click',async()=>{const v=txt.value.trim();if(!v){txt.focus();return toast('Write a quick note first')}
+    if(!window.__fb?.app){window.open(ghIssueUrl(kind,v,who,ctx),'_blank','noopener');closeSheet();return}
+    send.disabled=true;send.textContent='Sending…';
+    const screenshot=incShot?.checked?shot:'';
+    try{await window.__fb.app({op:'sendFeedback',kind,text:v,who,context:ctx,...(screenshot?{screenshot}:{})});txt.value='';syncGh();toast('Feedback saved — thanks!');loadList();const box=sh.querySelector('#fbBox');if(box)box.open=true}
+    catch(err){toast('Couldn’t save in-app — tap “open GitHub issue” instead')}
+    send.disabled=false;send.textContent='Send feedback'});
+  loadList();setTimeout(()=>txt.focus(),50)}
 const setOpen=new Set(['dev']);
 function openSettings(){sheetId=null;
   const ps=window.__fb?.pushState?.();
@@ -590,7 +690,6 @@ function openSettings(){sheetId=null;
   const showAnd=!!(window.__fb?.voice&&/Android/i.test(navigator.userAgent));
   sh.innerHTML=`<h2><span>Settings</span><button class="x" data-close aria-label="Close">×</button></h2>
   <details class="fold" data-sec="dev" ${setOpen.has('dev')?'open':''}><summary>This device <span>${esc(person(S.me)?.name||'Setup')}</span></summary><div class="fold-b">
-    <div class="f"><span>Phone layout</span><div class="seg" id="layS">${[['fab','Floating +'],['bottom','Bottom bar'],['top','Top']].map(([k,n])=>`<button type="button" data-lay="${k}" class="${S.layout===k?'on':''}" aria-pressed="${S.layout===k}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Bottom bar: add box and tabs at the bottom. Floating +: a + button opens the add box. Top: everything at the top. Computers always use the top layout.</div></div>
     <div class="f"><span>Default reminder for timed chores</span><div class="seg" id="remS">${REM.map(([m,n])=>`<button type="button" data-rd="${m}" class="${remDef()===m?'on':''}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Used when you give a chore a time. Change it per chore in the chore itself.</div></div>
     ${myEmail()?`<div class="f"><span>Personal to-dos</span><div class="seg">${[['separate','Separate space'],['mixed','Mixed in']].map(([k,n])=>`<button type="button" data-pm="${k}" class="${S.pmode===k?'on':''}" aria-pressed="${S.pmode===k}">${n}</button>`).join('')}</div><div class="meta" style="margin-top:4px">Only your Google account can see personal items. Separate space adds a Household | Personal switch; Mixed in shows both in one list, marked 🔒.</div></div>`:''}
     ${person(S.me)?`<div class="f"><span>My daily summary (${esc(person(S.me).name)})</span><div class="srow"><input type="time" id="dgT" value="${person(S.me).digest==='off'?'':esc(person(S.me).digest||'08:30')}" aria-label="Daily summary time"><button type="button" id="dgOff">${person(S.me).digest==='off'?'Off':'Turn off'}</button></div><div class="meta" style="margin-top:4px">What’s due today and overdue, sent at this time (Pacific).</div></div>`:''}
@@ -610,7 +709,9 @@ function openSettings(){sheetId=null;
     <div class="f"><span>Account & Backup</span><div class="srow"><span class="meta" style="flex:1;font-size:15px">Signed in as ${esc(window.__fb.email()||'')}</span><button type="button" id="fbOut">Sign out</button></div>
     <div class="srow"><span class="meta" style="flex:1;font-size:15px">Export a backup (.json)</span><button type="button" id="fbExp">Export</button></div>
     <label class="srow" style="cursor:pointer"><span class="meta" style="flex:1;font-size:15px">Import a Home chores export (.json)</span><span class="pill" style="min-height:44px;display:inline-flex;align-items:center">Choose file<input type="file" id="fbImp" accept=".json,application/json" hidden></span></label></div>
-  </div></details>`:''}`;ov.hidden=false;
+  </div></details>`:''}
+  <div class="srow" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><span class="meta" style="flex:1;font-size:15px">Spot a bug or have an idea?</span><button type="button" class="pill" id="openFb">Send feedback</button></div>`;ov.hidden=false;
+  sh.querySelector('#openFb')?.addEventListener('click',openFeedback);
   sh.querySelectorAll('details[data-sec]').forEach(d=>d.addEventListener('toggle',()=>{d.open?setOpen.add(d.dataset.sec):setOpen.delete(d.dataset.sec)}));
   const fo=sh.querySelector('#fbOut');if(fo)fo.addEventListener('click',()=>window.__fb.signOut());
   const fe=sh.querySelector('#fbExp');if(fe)fe.addEventListener('click',exportJSON);
@@ -680,8 +781,9 @@ document.addEventListener('click',e=>{
   if(g('[data-chgo]'))return changeGo();
   if((el=g('[data-td]')))return tidyAct(el.dataset.td);
   if(g('[data-tidy]'))return openTidy();
+  if((el=g('[data-qpop]'))){const p=el.dataset.qpop;S.qPop=S.qPop===p?'':p;renderQuick();return}
   if((el=g('[data-qa]'))){const k=el.dataset.qa;let v=el.dataset.qv;if(k==='pr')v=+v;const d=S.draft;
-    if(k==='priv'){d.priv=!d.priv;d.projectId=''}else if(k==='assignee'){d.assignee=v==='both'?allIds():v?[v]:[];d.mode=v==='both'?'each':''}else if(k==='remind'||k==='nag')d[k]=+v;else if(k==='projectId')d.projectId=v;else if(k==='pr')d.pr=v;else if(k==='time')d.time=!v||v===d.time&&/^\d/.test(v)?'':toggleSlot(/^\d/.test(d.time)?'':d.time,v);else d[k]=(d[k]===v&&v!=='')?'':v;renderQuick();return}
+    if(k==='priv'){d.priv=!d.priv;d.projectId=''}else if(k==='assignee'){d.assignee=v==='both'?allIds():v?[v]:[];d.mode=v==='both'?'each':'';S.qPop=''}else if(k==='remind'||k==='nag')d[k]=+v;else if(k==='projectId')d.projectId=v;else if(k==='pr')d.pr=v;else if(k==='time')d.time=!v||v===d.time&&/^\d/.test(v)?'':toggleSlot(/^\d/.test(d.time)?'':d.time,v);else{d[k]=(d[k]===v&&v!=='')?'':v;if(k==='due')S.qPop=''}renderQuick();return}
   if((el=g('[data-jump]'))){const id=el.dataset.jump;if(id==='t-done'){S.doneOpen=true;render()}const tg=document.getElementById(id);if(tg){tg.scrollIntoView({behavior:'smooth',block:'start'});if(id==='t-done'&&!S.tasks.size)toast('Nothing done yet today')}return}
   if((el=g('[data-lay]'))){S.layout=el.dataset.lay;LS.set('layout',S.layout);applyLayout();document.querySelectorAll('[data-lay]').forEach(x=>{x.classList.toggle('on',x===el);x.setAttribute('aria-pressed',x===el)});return}
   if(g('[data-fpo]')){S.fopen=S.fopen?'':'all';renderFilters();return}

@@ -45,9 +45,38 @@ async function handleAppOp(req) {
   const d = req.data || {};
   if (d.op === 'widgetKey') return { key: await newWidgetKey(req.auth.token.email, clip(d.personId, 60), d.device === 'mac' ? 'mac' : 'android') };
   if (d.op === 'pushCheck' || d.op === 'pushTest') return pushOps(d);
-  const noteRef = admin.firestore().doc('household/about');
+  const db = admin.firestore();
+  const noteRef = db.doc('household/about');
   if (d.op === 'getNote') return { note: (await noteRef.get()).data()?.note || '' };
   if (d.op === 'setNote') { await noteRef.set({ note: clip(d.note, 2000) }); return { ok: true }; }
+  if (d.op === 'sendFeedback') {
+    const text = clip(d.text, 1500).trim();
+    if (!text) throw new HttpsError('invalid-argument', 'Write a quick note first.');
+    const kind = ['bug', 'idea', 'confusing'].includes(d.kind) ? d.kind : 'idea';
+    const screenshot = typeof d.screenshot === 'string' && d.screenshot.length <= 200000
+      && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d.screenshot) ? d.screenshot : '';
+    const ref = await db.collection('feedback').add({
+      kind,
+      text,
+      who: clip(d.who, 40),
+      email: req.auth.token.email || '',
+      context: clip(d.context, 200),
+      ...(screenshot ? { screenshot } : {}),
+      status: 'open',
+      createdAt: Date.now(),
+    });
+    return { ok: true, id: ref.id };
+  }
+  if (d.op === 'listFeedback') {
+    const snap = await db.collection('feedback').orderBy('createdAt', 'desc').limit(40).get();
+    return { items: snap.docs.map((x) => ({ id: x.id, ...x.data() })) };
+  }
+  if (d.op === 'resolveFeedback') {
+    const id = clip(d.id, 80);
+    if (!id || id.includes('/')) throw new HttpsError('invalid-argument', 'Bad id.');
+    await db.doc('feedback/' + id).update({ status: d.done ? 'done' : 'open', resolvedAt: d.done ? Date.now() : null });
+    return { ok: true };
+  }
   return null;
 }
 

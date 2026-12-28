@@ -148,18 +148,22 @@ async function feed(db, who, today) {
     const s = String(t.time || '').split(',')[0];
     return SLOT[s]?.[0] || (s ? s.padStart(5, '0') : '99');
   };
-  const byImportance = (a, b) => level(b) - level(a) || (a.due + at(a)).localeCompare(b.due + at(b)) || (a.sortOrder || 0) - (b.sortOrder || 0);
-  const open = mine.filter((t) => t.stage !== 'done' && t.due);
-  const section = (title, list) => ({ title, items: list.sort(byImportance).map(item) });
+  const byImportance = (a, b) => level(b) - level(a) || ((a.due || '9999-99-99') + at(a)).localeCompare((b.due || '9999-99-99') + at(b)) || (a.sortOrder || 0) - (b.sortOrder || 0);
+  const open = mine.filter((t) => t.stage !== 'done');
+  const isFocus = (t) => (!!t.due && t.due <= today) || level(t) >= 3;
+  const byFocus = (a, b) => Number(!!b.due && b.due < today) - Number(!!a.due && a.due < today)
+    || Number(b.due === today) - Number(a.due === today)
+    || byImportance(a, b);
+  const focus = open.filter(isFocus).sort(byFocus).map(item);
+  const soon = open.filter((t) => !isFocus(t) && t.due && t.due > today && t.due <= soonEnd && !(t.repeat && (t.stage || 'todo') === 'todo')).sort(byImportance).map(item);
+  const doneToday = mine.filter((t) => t.stage === 'done' && !t.missed && t.completedAt && dayOf(t.completedAt) === today).sort((a, b) => b.completedAt - a.completedAt).map(item);
   const sections = [
-    section('Overdue', open.filter((t) => t.due < today)),
-    section('Today', open.filter((t) => t.due === today)),
-    // Like the app, repeating chores stay hidden until they're due.
-    section('Coming up', open.filter((t) => t.due > today && t.due <= soonEnd && !(t.repeat && (t.stage || 'todo') === 'todo'))),
-    { title: 'Done today', items: mine.filter((t) => t.stage === 'done' && !t.missed && t.completedAt && dayOf(t.completedAt) === today).sort((a, b) => b.completedAt - a.completedAt).map(item) },
+    { title: 'Today', items: focus },
+    { title: 'Coming up', items: soon },
+    { title: 'Done today', items: doneToday },
   ];
   // `items` is what the first version of the widget app reads.
-  return { sections, items: [...sections[0].items, ...sections[1].items] };
+  return { sections, items: focus };
 }
 
 exports.checkPatch = checkPatch;

@@ -29,12 +29,12 @@ import org.json.JSONObject;
 
 public class TodayWidget extends AppWidgetProvider {
     static final String FEED = "https://us-central1-chorey-9000a.cloudfunctions.net/widget";
-    static final String APP = "https://lilchoochievert1.github.io/Chores-App/#today";
+    static final String APP = "https://lilchoochievert1.github.io/Chores-App/#chores";
     static final String SITE = "https://lilchoochievert1.github.io/Chores-App/widget/";
     static final String LATEST = SITE + "latest.txt"; // written by build.sh
     static final String REFRESH = "com.homechores.widget.REFRESH";
     static final String TOGGLE = "com.homechores.widget.TOGGLE";
-    static final String[] PRI = {"", "Low", "Normal", "High", "Urgent"};
+    static final String[] PRI = {"", "", "", "!", "!!"};
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("w", Context.MODE_PRIVATE); }
 
@@ -218,6 +218,7 @@ public class TodayWidget extends AppWidgetProvider {
         v.setViewVisibility(R.id.upd, newer ? View.VISIBLE : View.GONE);
         if (newer) v.setOnClickPendingIntent(R.id.upd, PendingIntent.getActivity(c, 2,
             new Intent(Intent.ACTION_VIEW, Uri.parse(SITE + "chores-widget.apk?v=" + prefs(c).getInt("latest", 0))), PendingIntent.FLAG_IMMUTABLE));
+        v.setTextViewText(R.id.head, "Today · " + new SimpleDateFormat("EEE, MMM d", Locale.US).format(new Date()));
         v.setTextViewText(R.id.at, prefs(c).getString("at", ""));
         v.setTextViewText(R.id.note, note);
         v.setViewVisibility(R.id.note, note.isEmpty() ? View.GONE : View.VISIBLE);

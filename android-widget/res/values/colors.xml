@@ -6,5 +6,8 @@
   <color name="line">#ebe7dd</color>
   <color name="card">#ffffff</color>
   <color name="red">#e5484d</color>
-  <color name="yel">#fbe7a8</color>
+  <color name="yel">#fef3c7</color>
+  <color name="yel_hi">#fde68a</color>
+  <color name="yel_line">#d97706</color>
+  <color name="yel_ink">#92400e</color>
 </resources>

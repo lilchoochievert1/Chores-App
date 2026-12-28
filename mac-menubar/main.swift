@@ -96,9 +96,11 @@ struct Row: View {
             }
             Spacer(minLength: 4)
             if it.pri > 2 {
-                Text(it.pri == 4 ? "Urgent" : "High").font(.caption2.bold()).padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(Capsule().fill(it.pri == 4 ? Color.red.opacity(0.15) : Color.yellow.opacity(0.4)))
-                    .overlay(Capsule().stroke(it.pri == 4 ? Color.red : Color.clear, lineWidth: 1))
+                Text(it.pri == 4 ? "!!" : "!").font(.footnote.bold())
+                    .foregroundStyle(Color(nsColor: .init(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0.99, green: 0.88, blue: 0.28, alpha: 1) : NSColor(srgbRed: 0.57, green: 0.25, blue: 0.05, alpha: 1) }))
+                    .frame(minWidth: 24).padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().fill(Color.orange.opacity(it.pri == 4 ? 0.28 : 0.16)))
+                    .overlay(Capsule().stroke(Color.orange.opacity(it.pri == 4 ? 0.75 : 0.45), lineWidth: 1.2))
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
@@ -119,8 +121,9 @@ struct TodayView: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(alignment: .firstTextBaseline) {
                 Text("Today").font(.title3.bold())
+                Text(Date().formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Text(s.at).font(.caption).foregroundStyle(.secondary)
                 Button { Task { await s.load() } } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.plain).help("Refresh")
@@ -149,7 +152,7 @@ struct TodayView: View {
             if flat { list } else { ScrollView { list } }
             Divider()
             HStack {
-                Button("Open app") { NSWorkspace.shared.open(URL(string: SITE + "#today")!) }.buttonStyle(.link)
+                Button("Open app") { NSWorkspace.shared.open(URL(string: SITE + "#chores")!) }.buttonStyle(.link)
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.link)
             }.padding(10)

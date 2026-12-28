@@ -37,6 +37,7 @@ struct Feed: Codable { let sections: [Sect] }
     @Published var note = ""
     @Published var at = ""
     @Published var adding = false
+    @Published var draft = ""
     var connected: Bool { !readKey().isEmpty }
     var count: Int { sections.filter { $0.title == "Overdue" || $0.title == "Today" }.flatMap { $0.items }.filter { $0.check != "done" }.count }
 
@@ -113,11 +114,10 @@ struct Row: View {
 
 struct TodayView: View {
     @ObservedObject var s: Store
-    @State private var draft = ""
     var flat = false // only for the PNG test render, which can't draw scroll views
     private func submit() {
-        let text = draft
-        Task { if await s.add(text) { draft = "" } }
+        let text = s.draft
+        Task { if await s.add(text) { s.draft = "" } }
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -130,11 +130,11 @@ struct TodayView: View {
             }.padding(12)
             if !flat && s.connected {
                 HStack(spacing: 6) {
-                    TextField("Add a chore for today…", text: $draft)
+                    TextField("Add a chore for today…", text: $s.draft)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { submit() }
                     Button("Add") { submit() }
-                        .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || s.adding)
+                        .disabled(s.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || s.adding)
                 }.padding(.horizontal, 12).padding(.bottom, 8)
             }
             if !s.note.isEmpty { Text(s.note).font(.callout).foregroundStyle(.secondary).padding(.horizontal, 12).padding(.bottom, 6) }

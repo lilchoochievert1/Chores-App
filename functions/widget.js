@@ -119,7 +119,11 @@ async function feed(db, who, today) {
   ]);
   const names = Object.fromEntries(people.docs.map((d) => [d.id, d.data().name]));
   const projs = Object.fromEntries([...sharedProj.docs, ...ownProj.docs].map((d) => [d.id, d.data()]));
-  const all = [...shared, ...own];
+  const mine = [...shared, ...own].filter((t) => {
+    if (t.priv || !who.personId) return true;
+    const w = whoList(t);
+    return !w.length || w.includes(who.personId) || stepsOf(t).some((s) => s.who === who.personId);
+  });
   const tucked = (t) => !!t.repeat && !!t.due && t.due > today && (t.stage || 'todo') === 'todo';
   const isEither = (t) => !whoList(t).length || (whoList(t).length > 1 && t.mode === 'any');
 
@@ -163,7 +167,7 @@ async function feed(db, who, today) {
     return SLOT[s]?.[0] || (s ? s.padStart(5, '0') : '99');
   };
   const byImportance = (a, b) => (avg(b) - avg(a)) || ((a.due || '9999-99-99') + at(a)).localeCompare((b.due || '9999-99-99') + at(b)) || (a.sortOrder || 0) - (b.sortOrder || 0);
-  const open = all.filter((t) => t.stage !== 'done' && !tucked(t));
+  const open = mine.filter((t) => t.stage !== 'done' && !tucked(t));
   const isFocus = (t) => (!!t.due && t.due <= today) || level(t) >= 3;
   const byFocus = (a, b) => Number(!!b.due && b.due < today) - Number(!!a.due && a.due < today)
     || Number(b.due === today) - Number(a.due === today)
@@ -172,7 +176,7 @@ async function feed(db, who, today) {
   const rest = open.filter((t) => !isFocus(t));
   const soon = rest.filter((t) => !!t.due && t.due > today && t.due <= soonEnd).sort(byImportance).map((t) => item(t, false));
   const later = rest.filter((t) => !t.due || t.due > soonEnd).sort(byImportance).map((t) => item(t, false));
-  const doneToday = all.filter((t) => t.stage === 'done' && !t.missed && t.completedAt && dayOf(t.completedAt) === today).sort((a, b) => b.completedAt - a.completedAt).map((t) => item(t, false));
+  const doneToday = mine.filter((t) => t.stage === 'done' && !t.missed && t.completedAt && dayOf(t.completedAt) === today).sort((a, b) => b.completedAt - a.completedAt).map((t) => item(t, false));
   const sections = [
     { title: 'Today', items: focus },
     { title: 'Coming up', items: soon },

@@ -10,6 +10,8 @@ const hash = (k) => crypto.createHash('sha256').update(k).digest('hex');
 const whoList = (t) => (Array.isArray(t.assignees) && t.assignees.length ? t.assignees : (t.assignee ? [t.assignee] : []));
 const clock = (hm) => { const [h, m] = hm.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
 const SLOT = { morning: ['08:00', 'Morning'], afternoon: ['13:00', 'Afternoon'], evening: ['18:00', 'Evening'], night: ['21:00', 'Night'] };
+const EMG = { general: '📋', house: '🏠', home: '🏠', groceries: '🛒', grocery: '🛒', yard: '🌿', garden: '🌿', errands: '🚗', car: '🚗', meds: '💊', bills: '💸', money: '💸', pets: '🐾', kitchen: '🍳', laundry: '🧺', cleaning: '🧹', baby: '🍼', trash: '🗑️' };
+const emo = (p) => p ? (p.emoji || EMG[(p.name || '').toLowerCase().trim()] || Object.entries(EMG).find(([k]) => (p.name || '').toLowerCase().includes(k))?.[1] || '') : '';
 
 exports.newWidgetKey = async (email, personId, device = 'android') => {
   const db = admin.firestore();
@@ -28,10 +30,11 @@ const slotsOf = (t) => {
   return a.length === 1 && !SLOT[a[0]] ? [] : a; // one clock time is a time, not a check-off
 };
 const each = (t) => whoList(t).length > 1 && t.mode !== 'any';
-const level = (t) => {
+const avg = (t) => {
   const v = Object.values(t.votes || {}).filter((n) => n >= 1 && n <= 4);
-  return Math.min(4, Math.floor((v.length ? v.reduce((a, b) => a + b, 0) / v.length : 2) + 0.5));
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 2;
 };
+const level = (t) => Math.min(4, Math.floor(avg(t) + 0.5));
 
 // The change one tap makes to an open chore. `done` means this tap finishes the whole chore.
 function checkPatch(t, me) {
@@ -104,24 +107,23 @@ const plus = (ymd, n) => new Date(Date.parse(ymd + 'T00:00:00Z') + n * 864e5).to
 
 async function feed(db, who, today) {
   const soonEnd = plus(today, 3);
-  const read = async (col, priv) => {
-    const snaps = await Promise.all([col.where('due', '<=', soonEnd).get(), col.where('completedAt', '>=', Date.now() - 36 * 36e5).get()]);
-    const all = new Map(snaps.flatMap((s) => s.docs).map((d) => [d.id, { ...d.data(), id: d.id, priv }]));
-    return [...all.values()];
-  };
-  const [shared, own, people] = await Promise.all([
+  const tomorrow = plus(today, 1);
+  const yesterday = plus(today, -1);
+  const read = async (col, priv) => (await col.get()).docs.map((d) => ({ ...d.data(), id: d.id, priv }));
+  const [shared, own, people, sharedProj, ownProj] = await Promise.all([
     read(db.collection('tasks'), false),
     read(db.collection(`private/${who.email}/tasks`), true),
     db.collection('people').get(),
+    db.collection('projects').get(),
+    db.collection(`private/${who.email}/projects`).get(),
   ]);
   const names = Object.fromEntries(people.docs.map((d) => [d.id, d.data().name]));
-  const mine = [...shared, ...own].filter((t) => {
-    if (t.priv || !who.personId) return true;
-    const w = whoList(t);
-    return !w.length || w.includes(who.personId) || stepsOf(t).some((s) => s.who === who.personId);
-  });
+  const projs = Object.fromEntries([...sharedProj.docs, ...ownProj.docs].map((d) => [d.id, d.data()]));
+  const all = [...shared, ...own];
+  const tucked = (t) => !!t.repeat && !!t.due && t.due > today && (t.stage || 'todo') === 'todo';
+  const isEither = (t) => !whoList(t).length || (whoList(t).length > 1 && t.mode === 'any');
 
-  const item = (t) => {
+  const item = (t, inToday = false) => {
     const w = whoList(t);
     const slots = slotsOf(t);
     const steps = stepsOf(t);
@@ -133,14 +135,26 @@ async function feed(db, who, today) {
       .filter((s) => done || !(t.slotsDone || []).includes(s))
       .map((s) => SLOT[s]?.[1] || (/^\d\d?:\d\d$/.test(s) ? clock(s) : '')).filter(Boolean);
     const next = steps.find((s) => !s.done);
-    const day = !done && t.due && t.due !== today
-      ? new Date(t.due + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }) : '';
+    const pj = t.projectId ? projs[t.projectId] : null;
+    const cat = pj ? (emo(pj) || pj.name || '') : '';
+    const dayStr = t.due
+      ? (t.due === today ? 'Today' : t.due === tomorrow ? 'Tomorrow' : t.due === yesterday ? 'Yesterday'
+        : new Date(t.due + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }))
+      : '';
+    const when = !done && inToday && t.due === today
+      ? times.join(' & ')
+      : !done && t.due
+        ? `${t.due < today ? 'Overdue · ' : ''}${dayStr}${times.length ? ' ' + times.join(' & ') : ''}`
+        : !done ? times.join(' & ') : '';
+    const stage = !done && (t.stage === 'doing' ? 'In progress' : t.stage === 'blocked' ? `Blocked${t.waiting ? ' · waiting on ' + t.waiting : ''}` : '');
     const meta = [
-      t.priv ? 'Personal' : !w.length || (w.length > 1 && t.mode === 'any') ? 'Either' : w.map((id) => names[id]).filter(Boolean).join(' & '),
-      !done && t.due && t.due < today ? `Overdue · ${day}` : day,
-      times.join(' & '),
+      t.priv ? '🔒 Personal' : !isEither(t) ? w.map((id) => names[id]).filter(Boolean).join(' & ') : '',
+      cat,
+      when,
+      t.repeat ? '↻' : '',
       !done && each(t) && (t.doneBy || []).length ? `${t.doneBy.map((id) => names[id]).filter(Boolean).join(' & ')} done` : '',
-      !done && next ? `Next: ${next.title}` : '',
+      !done && next ? `Next: ${next.title}${next.who && names[next.who] ? ` (${names[next.who]})` : ''}` : '',
+      stage,
     ].filter(Boolean).join(' · ');
     return { id: t.id, priv: !!t.priv, title: t.title || 'Chore', meta, pri: level(t), overdue: !done && !!t.due && t.due < today, check: done ? 'done' : n ? 'part' : 'open' };
   };
@@ -148,18 +162,21 @@ async function feed(db, who, today) {
     const s = String(t.time || '').split(',')[0];
     return SLOT[s]?.[0] || (s ? s.padStart(5, '0') : '99');
   };
-  const byImportance = (a, b) => level(b) - level(a) || ((a.due || '9999-99-99') + at(a)).localeCompare((b.due || '9999-99-99') + at(b)) || (a.sortOrder || 0) - (b.sortOrder || 0);
-  const open = mine.filter((t) => t.stage !== 'done');
+  const byImportance = (a, b) => (avg(b) - avg(a)) || ((a.due || '9999-99-99') + at(a)).localeCompare((b.due || '9999-99-99') + at(b)) || (a.sortOrder || 0) - (b.sortOrder || 0);
+  const open = all.filter((t) => t.stage !== 'done' && !tucked(t));
   const isFocus = (t) => (!!t.due && t.due <= today) || level(t) >= 3;
   const byFocus = (a, b) => Number(!!b.due && b.due < today) - Number(!!a.due && a.due < today)
     || Number(b.due === today) - Number(a.due === today)
     || byImportance(a, b);
-  const focus = open.filter(isFocus).sort(byFocus).map(item);
-  const soon = open.filter((t) => !isFocus(t) && t.due && t.due > today && t.due <= soonEnd && !(t.repeat && (t.stage || 'todo') === 'todo')).sort(byImportance).map(item);
-  const doneToday = mine.filter((t) => t.stage === 'done' && !t.missed && t.completedAt && dayOf(t.completedAt) === today).sort((a, b) => b.completedAt - a.completedAt).map(item);
+  const focus = open.filter(isFocus).sort(byFocus).map((t) => item(t, true));
+  const rest = open.filter((t) => !isFocus(t));
+  const soon = rest.filter((t) => !!t.due && t.due > today && t.due <= soonEnd).sort(byImportance).map((t) => item(t, false));
+  const later = rest.filter((t) => !t.due || t.due > soonEnd).sort(byImportance).map((t) => item(t, false));
+  const doneToday = all.filter((t) => t.stage === 'done' && !t.missed && t.completedAt && dayOf(t.completedAt) === today).sort((a, b) => b.completedAt - a.completedAt).map((t) => item(t, false));
   const sections = [
     { title: 'Today', items: focus },
     { title: 'Coming up', items: soon },
+    { title: 'Later', items: later },
     { title: 'Done today', items: doneToday },
   ];
   // `items` is what the first version of the widget app reads.

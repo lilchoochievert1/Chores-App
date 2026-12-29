@@ -247,7 +247,9 @@ public class TodayWidget extends AppWidgetProvider {
         SpannableString title = new SpannableString(it.getString("title"));
         if (done) title.setSpan(new StrikethroughSpan(), 0, title.length(), 0);
         r.setTextViewText(R.id.title, title);
-        r.setTextViewText(R.id.meta, it.getString("meta"));
+        String meta = it.getString("meta");
+        r.setTextViewText(R.id.meta, meta);
+        r.setViewVisibility(R.id.meta, meta.isEmpty() ? View.GONE : View.VISIBLE);
         r.setColor(R.id.meta, "setTextColor", it.optBoolean("overdue") ? R.color.red : R.color.mut); // always set: rows get reused
         r.setTextViewText(R.id.pri, PRI[pri]);
         r.setViewVisibility(R.id.pri, pri > 2 ? View.VISIBLE : View.GONE); // only High and Urgent; rows get reused

@@ -110,22 +110,52 @@ async function feed(db, who, today) {
   const tomorrow = plus(today, 1);
   const yesterday = plus(today, -1);
   const read = async (col, priv) => (await col.get()).docs.map((d) => ({ ...d.data(), id: d.id, priv }));
-  const [shared, own, people, sharedProj, ownProj] = await Promise.all([
+  const [shared, own, people, sharedProj, ownProj, prefsSnap] = await Promise.all([
     read(db.collection('tasks'), false),
     read(db.collection(`private/${who.email}/tasks`), true),
     db.collection('people').get(),
     db.collection('projects').get(),
     db.collection(`private/${who.email}/projects`).get(),
+    db.doc(`private/${who.email}/prefs/filters`).get(),
   ]);
   const names = Object.fromEntries(people.docs.map((d) => [d.id, d.data().name]));
-  const projs = Object.fromEntries([...sharedProj.docs, ...ownProj.docs].map((d) => [d.id, d.data()]));
-  const mine = [...shared, ...own].filter((t) => {
-    if (t.priv || !who.personId) return true;
-    const w = whoList(t);
-    return !w.length || w.includes(who.personId) || stepsOf(t).some((s) => s.who === who.personId);
-  });
-  const tucked = (t) => !!t.repeat && !!t.due && t.due > today && (t.stage || 'todo') === 'todo';
+  const projs = Object.fromEntries([
+    ...sharedProj.docs.map((d) => [d.id, { ...d.data(), priv: false }]),
+    ...ownProj.docs.map((d) => [d.id, { ...d.data(), priv: true }]),
+  ]);
   const isEither = (t) => !whoList(t).length || (whoList(t).length > 1 && t.mode === 'any');
+  const liveSteps = (t) => { const st = stepsOf(t).filter((s) => !s.done); return t.inOrder ? st.slice(0, 1) : st; };
+  const f = prefsSnap.exists ? prefsSnap.data() : null;
+  const pmode = f?.pmode || 'mixed';
+  const scope = f?.scope || 'home';
+  const inScope = (x) => pmode === 'mixed' || !!x.priv === (scope === 'mine');
+  const whoSet = f ? new Set(Array.isArray(f.who) ? f.who : []) : null;
+  const projIds = f ? (Array.isArray(f.proj) ? f.proj : []).filter((id) => projs[id] && inScope(projs[id])) : [];
+  const me = who.personId || '';
+
+  const mine = [...shared, ...own].filter((t) => {
+    if (f) {
+      if (!inScope(t)) return false;
+      if (t.priv) {
+        if (pmode === 'mixed' && whoSet.size && !(whoSet.has('me') || (me && whoSet.has(me)))) return false;
+      } else {
+        const w = whoList(t);
+        if (whoSet.size && !(
+          (whoSet.has('me') && me && (w.includes(me) || isEither(t)))
+          || (whoSet.has('none') && isEither(t))
+          || w.some((x) => whoSet.has(x))
+          || liveSteps(t).some((x) => x.who && (whoSet.has(x.who) || (whoSet.has('me') && x.who === me)))
+        )) return false;
+      }
+      if (projIds.length && !projIds.includes(t.projectId || '')) return false;
+      if (f.rec && !t.repeat) return false;
+      return true;
+    }
+    if (t.priv || !me) return true;
+    const w = whoList(t);
+    return !w.length || w.includes(me) || stepsOf(t).some((s) => s.who === me);
+  });
+  const tucked = (t) => !f?.upcoming && !f?.rec && !!t.repeat && !!t.due && t.due > today && (t.stage || 'todo') === 'todo';
 
   const item = (t, inToday = false) => {
     const w = whoList(t);
@@ -152,7 +182,7 @@ async function feed(db, who, today) {
         : !done ? times.join(' & ') : '';
     const stage = !done && (t.stage === 'doing' ? 'In progress' : t.stage === 'blocked' ? `Blocked${t.waiting ? ' · waiting on ' + t.waiting : ''}` : '');
     const meta = [
-      t.priv ? '🔒 Personal' : !isEither(t) ? w.map((id) => names[id]).filter(Boolean).join(' & ') : '',
+      t.priv ? (pmode === 'mixed' ? '🔒 Personal' : '') : !isEither(t) ? w.map((id) => names[id]).filter(Boolean).join(' & ') : '',
       cat,
       when,
       t.repeat ? '↻' : '',
@@ -166,7 +196,14 @@ async function feed(db, who, today) {
     const s = String(t.time || '').split(',')[0];
     return SLOT[s]?.[0] || (s ? s.padStart(5, '0') : '99');
   };
-  const byImportance = (a, b) => (avg(b) - avg(a)) || ((a.due || '9999-99-99') + at(a)).localeCompare((b.due || '9999-99-99') + at(b)) || (a.sortOrder || 0) - (b.sortOrder || 0);
+  const sortMode = f?.sort || 'priority';
+  const rev = !!f?.rev;
+  const byImportance = (a, b) => {
+    const pr = avg(b) - avg(a);
+    const du = ((a.due || '9999-99-99') + at(a)).localeCompare((b.due || '9999-99-99') + at(b));
+    const k = sortMode === 'priority' ? (pr || du) : (du || pr);
+    return (rev ? -k : k) || ((a.sortOrder || 0) - (b.sortOrder || 0));
+  };
   const open = mine.filter((t) => t.stage !== 'done' && !tucked(t));
   const isFocus = (t) => (!!t.due && t.due <= today) || level(t) >= 3;
   const byFocus = (a, b) => Number(!!b.due && b.due < today) - Number(!!a.due && a.due < today)

@@ -1,5 +1,5 @@
 // Service Worker for Home chores: offline app-shell caching + Web Push notifications.
-const CACHE = 'chores-v5';
+const CACHE = 'chores-v6';
 const SDK_CACHE = 'chores-sdk-v1';
 const FB_VER = '10.12.2';
 const SHELL = [

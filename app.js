@@ -246,12 +246,18 @@ function view(){readLink();const h=location.hash.slice(1)||S.view||'';return h==
 $('#tabs').addEventListener('click',e=>{const a=e.target.closest('a[data-v]');if(!a)return;e.preventDefault();S.view=a.dataset.v;try{location.hash=a.dataset.v}catch(_){}render()});
 function renderScope(){const w=$('#scopeW');w.hidden=S.pmode==='mixed'||!myEmail();
   w.innerHTML=[['home','Home'],['mine','Personal']].map(([k,n])=>`<button type="button" class="${S.scope===k?'on':''}" data-scope="${k}" aria-pressed="${S.scope===k}">${n}</button>`).join('')}
+let lastF='';
+function syncFilters(){if(!S.db||!myEmail()||S.got<3)return;
+  const f={who:[...S.who],proj:[...S.proj],upcoming:!!S.upcoming,rec:!!S.rec,pmode:S.pmode,scope:S.scope,sort:S.sort,rev:!!S.rev};
+  const s=JSON.stringify(f);if(s===lastF)return;lastF=s;
+  S.db.doc(`private/${myEmail()}/prefs/filters`).set({...f,updatedAt:Date.now()}).catch(()=>{})}
 function render(){renderScope();renderTop();renderFilters();renderQuick();
   const v=view();
   document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   const m=$('#view');
   if(!S.db){m.innerHTML=S.ok===null?`<div class="msg">Can’t reach the database yet. Check your connection; this page will update when it connects.</div>`:`<div class="msg">Loading your chores…</div>`;return}
   if(S.got<3){m.innerHTML='<div class="msg">Loading your chores…</div>';return}
+  syncFilters();
   if(!S.people.size){m.innerHTML=setupHTML();return}
   m.innerHTML=(v==='calendar'?calHTML():v==='board'?boardHTML():todayHTML());openLink();}
 function renderTop(){{const me=person(S.me),b=$('#meBtn2');b.textContent=me?(me.name||'?').trim().charAt(0).toUpperCase():'?';b.classList.toggle('me',!!me);b.style.setProperty('--c',me?.color||'');b.setAttribute('aria-label',me?'You are '+me.name+'. Change':'Who are you?')}

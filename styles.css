@@ -241,7 +241,7 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
   body.lay-bottom .tabbar .tabs a.on,body.lay-fab .tabbar .tabs a.on{box-shadow:none;background:var(--soft)}
   body.lay-bottom .top{position:fixed;left:0;right:0;bottom:57px;z-index:29;display:flex;flex-direction:column;padding:8px 12px;border-bottom:0;border-top:1px solid color-mix(in srgb,var(--bink) 14%,transparent);box-shadow:0 -6px 20px #0000001a}
   body.lay-bottom .top .add{order:3}body.lay-bottom .top .vhint{order:2;margin:0 0 8px}body.lay-bottom .top .qk{order:1;margin:0 0 8px}body.lay-bottom .top .hint{order:2;margin:0 0 8px}
-  body.lay-bottom .add input,body.lay-fab .add input{height:46px}body.lay-bottom .add button{height:46px}
+  body.lay-bottom .add input,body.lay-fab .add input{height:46px}body.lay-bottom .add button,body.lay-fab .add button{height:46px}
   body.lay-bottom .sug{top:auto;bottom:52px}
   body.lay-bottom main{padding-bottom:150px}body.lay-fab main{padding-bottom:210px}
   body.lay-fab .top{display:none}
@@ -250,7 +250,6 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
   body.lay-fab.add-open .addh{display:flex;justify-content:space-between;align-items:center;order:0}
   body.lay-fab.add-open .addh b{font-size:20px;font-weight:800}
   body.lay-fab.add-open .add{order:1}
-  body.lay-fab.add-open .add>button:not(#mic){display:none}
   body.lay-fab.add-open .vhint{order:1;margin:0}
   body.lay-fab.add-open .hint{order:2;margin:0}
   body.lay-fab.add-open .qk{order:3;margin:0}
@@ -360,7 +359,7 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
 .qp.open{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .qpop{padding:8px 10px;border-radius:12px;background:color-mix(in srgb,var(--bg) 82%,transparent);border:1px solid color-mix(in srgb,var(--bink) 16%,transparent);display:grid;gap:6px}
 .qpop .cq{min-height:34px;padding:0 11px;font-size:13px}
-@media(max-width:600px){body.add-open .add button:last-child{display:inline-flex;align-items:center;justify-content:center}}
+@media(max-width:600px){body.add-open .add button:last-child{display:inline-flex;align-items:center;justify-content:center;padding:0 16px;flex:none}}
 /* Top timely/important digest separated from Everything else */
 .digest-sec{margin-bottom:6px}
 .dig-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 2px 8px}

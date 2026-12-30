@@ -191,8 +191,8 @@ document.addEventListener('focusout',e=>{if(e.target.id==='qTime'||e.target.id==
    const repeat=/^(daily|weekdays|weekends|weekly|biweekly|monthly|quarterly|yearly|every:\d{1,2}:[dwm]|days:[0-6](,[0-6])*)$/.test(c.repeat)?c.repeat:'';
    S.draft={...freshDraft(),raw:tidy(fixNames(c.title.trim())),assignee:priv||who.length>1&&c.mode!=='each'?[]:who,mode:!priv&&who.length>1&&c.mode==='each'?'each':'',due:/^\d{4}-\d\d-\d\d$/.test(c.due)?c.due:'',time,...rel,...(rel?{remind:0}:{}),repeat,pr:c.priority,priv,projectId:match(priv)?.id||'',...(c.steps?.length&&!repeat?{steps:c.steps.slice(0,12).filter(x=>x.title.trim()).map(x=>({id:uid(),title:x.title.trim(),who:ppl.find(p=>p.name===x.who&&!priv)?.id||'',done:false})),inOrder:!!c.inOrder}:{})};
    inp.value=S.draft.raw;S.qOpen=true;S.drawer=true;render();
-   if(S.draft.steps?.length)say(S.draft.steps.length+' steps'+(S.draft.inOrder?', in order':'')+'. Check the details, then tap '+(S.layout==='fab'&&matchMedia('(max-width:600px)').matches?'Save':'Add')+'.');else
-   say((who.length>1?(c.mode==='each'?'Both of you check it off. ':'Either of you can check it off. '):'')+'Check the details, then tap '+(S.layout==='fab'&&matchMedia('(max-width:600px)').matches?'Save':'Add')+'.');
+   if(S.draft.steps?.length)say(S.draft.steps.length+' steps'+(S.draft.inOrder?', in order':'')+'. Check the details, then tap Add.');else
+   say((who.length>1?(c.mode==='each'?'Both of you check it off. ':'Either of you can check it off. '):'')+'Check the details, then tap Add.');
   }catch(e){say(e&&e.message||'Voice didn’t work. Try again.')}
   mic.disabled=false};
  const listen=()=>{

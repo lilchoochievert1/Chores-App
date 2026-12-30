@@ -116,6 +116,7 @@ $('#addForm').addEventListener('submit',e=>{e.preventDefault();const inp=$('#add
   if(t.repeat)t.seriesId=t.id;
   create(t);inp.value='';S.draft={...freshDraft(),priv:S.draft.priv};if(S.layout==='fab'&&matchMedia('(max-width:600px)').matches){document.body.classList.remove('add-open');S.qOpen=false;inp.blur()}renderQuick();toast('Added “'+t.title+'”'+(t.due?' · '+dueLabel(t):''));});
 function renderQuick(){const d=S.draft,td=today(),on=b=>b?'on':'';
+  $('#addSave')?.classList.toggle('empty',!$('#addIn').value.trim());
   const show=S.qOpen||!!$('#addIn').value||!!d.due&&S.qOpen;$('#hint').hidden=!show;if(!show){S.qPop='';$('#qk').innerHTML='';return}
   const dw=defaultWho();const who=d.assignee===null?(dw?[dw]:[]):d.assignee;
   const pre=datePresets();
@@ -845,6 +846,7 @@ document.addEventListener('click',e=>{
 $('#meBtn').addEventListener('click',openMe);
 document.addEventListener('toggle',e=>{if(e.target.matches&&e.target.matches('[data-donebox]'))S.doneOpen=e.target.open},true);
 $('#addIn').addEventListener('focus',()=>{if(!S.qOpen){S.qOpen=true;renderQuick()}});
+$('#addIn').addEventListener('input',()=>$('#addSave')?.classList.toggle('empty',!$('#addIn').value.trim()));
 function closeAdd(){if(S.qOpen){S.qOpen=false;renderQuick()}if(document.body.classList.contains('add-open')){document.body.classList.remove('add-open');$('#addIn').blur()}}
 $('#addClose').addEventListener('click',closeAdd);
 $('#addScrim').addEventListener('click',closeAdd);

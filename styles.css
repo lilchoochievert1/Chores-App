@@ -245,15 +245,21 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
   body.lay-bottom .sug{top:auto;bottom:52px}
   body.lay-bottom main{padding-bottom:150px}body.lay-fab main{padding-bottom:210px}
   body.lay-fab .top{display:none}
-  body.lay-fab.add-open .add-scrim{display:block;position:fixed;inset:0;background:#0007;z-index:35}
-  body.lay-fab.add-open .top{position:fixed;left:10px;right:10px;bottom:max(12px,env(safe-area-inset-bottom));max-height:calc(100dvh - 24px);overflow-y:auto;z-index:36;display:flex;flex-direction:column;gap:8px;padding:14px 16px 16px;border:1px solid var(--line);border-radius:20px;box-shadow:0 12px 36px #0005}
+  body.lay-fab.add-open .add-scrim{display:block;position:fixed;inset:0;background:#0007;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);z-index:35}
+  body.lay-fab.add-open .top{position:fixed;left:10px;right:10px;bottom:max(12px,env(safe-area-inset-bottom));max-height:calc(100dvh - 24px);overflow-y:auto;z-index:36;display:flex;flex-direction:column;gap:10px;padding:16px 16px 16px;border:1px solid color-mix(in srgb,var(--bink) 16%,transparent);border-radius:22px;box-shadow:0 16px 44px #0006}
   body.lay-fab.add-open .addh{display:flex;justify-content:space-between;align-items:center;order:0}
-  body.lay-fab.add-open .addh b{font-size:20px;font-weight:800}
-  body.lay-fab.add-open .add{order:1}
+  body.lay-fab.add-open .addh b{font-size:19px;font-weight:800;letter-spacing:-.01em}
+  body.lay-fab.add-open .addh .x{width:36px;height:36px;font-size:20px;background:color-mix(in srgb,var(--bink) 10%,transparent);color:var(--bink)}
+  body.lay-fab.add-open .add{order:1;gap:8px}
+  body.lay-fab.add-open .add input{border-radius:14px;padding:0 14px;font-size:16px}
+  body.lay-fab.add-open .add #mic{width:46px;border-radius:14px;background:color-mix(in srgb,var(--bg) 72%,transparent);border:1px solid color-mix(in srgb,var(--bink) 18%,transparent)}
+  body.lay-fab.add-open .add>button:not(#mic){display:none}
   body.lay-fab.add-open .vhint{order:1;margin:0}
   body.lay-fab.add-open .hint{order:2;margin:0}
   body.lay-fab.add-open .qk{order:3;margin:0}
-  body.lay-fab.add-open .add-save{display:block;order:4;width:100%;min-height:46px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:700;font-size:16px;margin-top:4px;flex:none}
+  body.lay-fab.add-open .add-save{display:flex;align-items:center;justify-content:center;gap:7px;order:4;width:100%;min-height:48px;border:0;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:800;font-size:16px;letter-spacing:-.01em;margin-top:2px;flex:none;box-shadow:0 6px 18px color-mix(in srgb,var(--ink) 24%,transparent),inset 0 1px 0 color-mix(in srgb,var(--bg) 16%,transparent);transition:transform .12s ease,opacity .15s ease,box-shadow .15s ease}
+  body.lay-fab.add-open .add-save:active{transform:scale(.98);box-shadow:0 2px 8px color-mix(in srgb,var(--ink) 20%,transparent)}
+  body.lay-fab.add-open .add-save.empty{opacity:.42;box-shadow:none}
   body.lay-fab.add-open .sug{top:calc(100% + 4px);bottom:auto}
   body.lay-fab .fab{display:grid;place-items:center;position:fixed;right:16px;bottom:72px;width:58px;height:58px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font-size:32px;line-height:1;font-weight:400;box-shadow:0 6px 18px #0004;z-index:28}
   body.lay-fab .fab.micfab{bottom:142px;right:19px;width:52px;height:52px;font-size:22px;background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
@@ -359,7 +365,6 @@ main{max-width:1240px;margin:0 auto;padding:12px max(4vw,16px) 80px}
 .qp.open{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .qpop{padding:8px 10px;border-radius:12px;background:color-mix(in srgb,var(--bg) 82%,transparent);border:1px solid color-mix(in srgb,var(--bink) 16%,transparent);display:grid;gap:6px}
 .qpop .cq{min-height:34px;padding:0 11px;font-size:13px}
-@media(max-width:600px){body.add-open .add button:last-child{display:inline-flex;align-items:center;justify-content:center;padding:0 16px;flex:none}}
 /* Top timely/important digest separated from Everything else */
 .digest-sec{margin-bottom:6px}
 .dig-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 2px 8px}
